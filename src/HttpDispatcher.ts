@@ -227,6 +227,18 @@ export class HttpDispatcher extends Dispatch<
     this.removeConnectorListener = this.connector.addListener({
       onEvent: async (event: ServerEvent<any>) => {
         const [tableName, operation, id, ...args] = event;
+        // A connector event can still be in flight when the last observer
+        // leaves: `Adapter.unObserve()` clears the dispatch adapter
+        // synchronously (and the connector does not await this handler), so
+        // the event is ignored instead of letting `logCtx()` reject unhandled.
+        if (!this.adapter) {
+          this.log
+            .for("onEvent")
+            .debug(
+              `No adapter observed for dispatch; ignoring ${operation} for ${tableName}`
+            );
+          return;
+        }
         const { log, ctxArgs } = (await this.logCtx(args, operation, true)).for(
           "onEvent"
         );
