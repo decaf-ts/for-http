@@ -136,12 +136,12 @@
   },
   "dependencies": {
     "@decaf-ts/core": "^1.0.0",
-    "@decaf-ts/db-decorators": "^0.21.0",
-    "@decaf-ts/decoration": "^0.20.2",
-    "@decaf-ts/decorator-validation": "^1.26.0",
-    "@decaf-ts/injectable-decorators": "^1.22.0",
-    "@decaf-ts/logging": "^0.30.3",
-    "@decaf-ts/transactional-decorators": "^0.15.0",
+    "@decaf-ts/db-decorators": "^1.0.0",
+    "@decaf-ts/decoration": "^1.0.0",
+    "@decaf-ts/decorator-validation": "^1.26.1",
+    "@decaf-ts/injectable-decorators": "^1.23.0",
+    "@decaf-ts/logging": "^1.0.0",
+    "@decaf-ts/transactional-decorators": "^1.0.0",
     "axios": "^1.21.0",
     "event-source-plus": "^0.1.15"
   },
@@ -177,6 +177,15 @@
       "glob": "^14.0.7",
       "minimatch": "^11.0.10"
     },
-    "brace-expansion": "^5.0.8"
+    "brace-expansion": "^5.0.8",
+    "@decaf-ts/db-decorators": "$@decaf-ts/db-decorators",
+    "@decaf-ts/decoration": "$@decaf-ts/decoration",
+    "@decaf-ts/decorator-validation": "$@decaf-ts/decorator-validation",
+    "@decaf-ts/injectable-decorators": "$@decaf-ts/injectable-decorators",
+    "@decaf-ts/logging": "$@decaf-ts/logging",
+    "@decaf-ts/transactional-decorators": "$@decaf-ts/transactional-decorators",
+    "@decaf-ts/for-nano": "$@decaf-ts/for-nano",
+    "@decaf-ts/for-testing": "$@decaf-ts/for-testing",
+    "@decaf-ts/utils": "$@decaf-ts/utils"
   }
 }

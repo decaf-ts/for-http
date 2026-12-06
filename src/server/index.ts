@@ -5,6 +5,7 @@ export * from "./decorators";
 export * from "./types";
 export * from "./logging";
 export * from "./auth";
+export * from "./gates";
 
 import "./logging/params";
 export * from "../errors";
