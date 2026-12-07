@@ -38,4 +38,11 @@ export interface UserData {
 export interface AuthData extends UserData {
   /** Organization / tenant / MSP the user belongs to. */
   organization?: string;
+  /**
+   * Set to `true` only once the handler's verifying path (for example a JWT
+   * signature check) has accepted the presented credential. Request contexts
+   * bound from this data carry the marker so security-sensitive routes can
+   * distinguish a verified principal from a decode-only parse.
+   */
+  verified?: boolean;
 }

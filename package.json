@@ -128,14 +128,14 @@
   },
   "homepage": "https://github.com/decaf-ts/for-http#readme",
   "devDependencies": {
-    "@decaf-ts/for-nano": "^1.0.0",
+    "@decaf-ts/for-nano": "^1.1.0",
     "@decaf-ts/for-testing": "^1.4.0",
     "@decaf-ts/utils": "^2.3.0",
     "@types/jest": "^30.0.0",
     "fastify": "^5.12.8"
   },
   "dependencies": {
-    "@decaf-ts/core": "^1.0.0",
+    "@decaf-ts/core": "^1.1.0",
     "@decaf-ts/db-decorators": "^1.0.0",
     "@decaf-ts/decoration": "^1.0.0",
     "@decaf-ts/decorator-validation": "^1.26.1",

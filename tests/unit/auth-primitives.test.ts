@@ -263,7 +263,7 @@ describe("server auth primitives", () => {
       ).resolves.toBeUndefined();
     });
 
-    it("binds parsed auth data before verification fails", async () => {
+    it("does not bind parsed auth data when verification fails", async () => {
       interface MyCtx {
         getRequest(): AuthRequestLike;
       }
@@ -320,9 +320,13 @@ describe("server auth primitives", () => {
         )
       ).rejects.toThrow("signature rejected");
 
-      expect(store.user).toBe("parsed-user");
-      expect(store.organization).toBe("parsed-org");
-      expect(store.logger).toBeDefined();
+      // SAA-2971 F-1: verification runs *before* anything is bound, so a
+      // decode-only parse can never populate the context with an identity that
+      // failed signature verification. The context is explicitly unverified.
+      expect(store.user).toBeUndefined();
+      expect(store.organization).toBeUndefined();
+      expect(store.verified).toBe(false);
+      expect(store.logger).toBeUndefined();
     });
 
     it("checks requiredNamespaces passed before the context arg", async () => {

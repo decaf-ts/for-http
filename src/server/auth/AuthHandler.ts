@@ -189,9 +189,16 @@ export abstract class AuthHandler<
 
   /**
    * Binds the extracted auth data and logger metadata to the request context.
+   *
+   * The `verified` marker is written separately from {@link bindToContext} so a
+   * handler that overrides context binding (to expose different keys) still
+   * records whether the principal passed the verifying path. A context populated
+   * from a decode-only parse always carries `verified: false`, which
+   * security-sensitive gates treat as unauthenticated.
    */
   protected bindRequestContext(ctx: C, request: AuthRequestLike, data: D) {
     this.bindToContext(ctx, data);
+    ctx.accumulate({ verified: (data as AuthData).verified === true } as any);
     const currentLog =
       (ctx.getOrUndefined("logger" as any) as Logger | undefined) ??
       Logging.for(this as any);
@@ -201,10 +208,59 @@ export abstract class AuthHandler<
   }
 
   /**
-   * Extracts auth data, optionally binding it to the supplied context.
+   * Marks parsed auth data as verified after {@link validateAuth} succeeds.
+   */
+  protected markVerified(data: D): D {
+    (data as AuthData).verified = true;
+    return data;
+  }
+
+  /**
+   * Whether parsed auth data represents an explicitly public request.
+   */
+  protected isPublicAuthData(data: D): boolean {
+    return (data as { isPublic?: boolean }).isPublic === true;
+  }
+
+  /**
+   * Whether the request carries a credential that must be verified.
+   *
+   * Lets consumers distinguish an anonymous request (no credential to verify,
+   * admissible only by an explicit `auth: "optional"` tolerance) from a request
+   * that *did* present a credential which failed verification. The default
+   * inspects the common bearer headers; providers whose credentials live
+   * elsewhere override it.
+   */
+  hasRequestCredentials(request: AuthRequestLike): boolean {
+    const headers = request.headers ?? {};
+    return Boolean(
+      headers["authorization"] || headers["x-auth-request-access-token"]
+    );
+  }
+
+  /**
+   * Parses auth data, verifies it, and binds it to the supplied context.
+   *
+   * Verification happens **before** anything is bound: a decode-only parse can
+   * never populate the context with an unverified identity. When verification
+   * throws, the context is marked `verified: false` and the error propagates so
+   * the caller can decide how to fail closed.
    */
   async inspect(request: AuthRequestLike, ctx?: C): Promise<D> {
-    const data = await this.parseFromRequest(request);
+    const publicRequest = this.isPublicRequest(request);
+    let data: D;
+    try {
+      data = await this.parseFromRequest(request);
+      if (!publicRequest && !this.isPublicAuthData(data)) {
+        await this.validateAuth(data, request);
+        this.markVerified(data);
+      }
+    } catch (error) {
+      if (ctx) {
+        ctx.accumulate({ verified: false } as any);
+      }
+      throw error;
+    }
     if (ctx) {
       this.bindRequestContext(ctx, request, data);
     }
@@ -213,6 +269,9 @@ export abstract class AuthHandler<
 
   /**
    * Priming hook intended for early middleware.
+   *
+   * Unlike a plain decode, priming runs the provider's verifying path first, so
+   * the identity bound to the request context is always a verified principal.
    */
   async prime(request: AuthRequestLike, ctx: C): Promise<D> {
     return this.inspect(request, ctx);
@@ -275,8 +334,9 @@ export abstract class AuthHandler<
     let data: D | undefined;
     const started = Date.now();
     try {
+      // `prime` parses, runs `validateAuth`, marks the principal verified, and
+      // only then binds it. Verification is never skipped or deferred.
       data = await this.prime(request, ctx);
-      await this.validateAuth(data, request);
       await this.validate(
         data,
         requiredRoles,
