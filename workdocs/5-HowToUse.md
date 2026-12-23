@@ -6,7 +6,7 @@ Note: Examples assume your models are decorated with decaf-ts metadata (e.g., ta
 
 ## Types: HttpConfig and HttpFlags
 
-Description: Define the basic connection configuration and optional per-request headers.
+Description: Define the connection configuration, event options, and per-request headers.
 
 ```ts
 import { HttpConfig, HttpFlags } from "@decaf-ts/for-http";
@@ -14,38 +14,49 @@ import { HttpConfig, HttpFlags } from "@decaf-ts/for-http";
 const config: HttpConfig = {
   protocol: "https",
   host: "api.example.com",
+  // optional transport switches
+  idInUrl: false, // create uses POST /<table> unless true (POST /<table>/<pk...>)
+  headers: true, // forward context correlationId as x-correlation-id
+  events: true,
+  eventsSubscription: false,
+  eventsListenerPath: "/events",
+  eventHeaderResolver: () => ({ Authorization: "Bearer <token>" }),
+  eventsReconnect: { delayMs: 1000, maxDelayMs: 30000 },
 };
 
-// You can pass headers via flags (typically through a Context)
-const flags: HttpFlags = {
+// Request headers travel in the Context `headers` slot (typed as HttpFlags).
+// `HttpFlags` extends AdapterFlags, so a full literal is normally produced by
+// Context creation rather than written by hand.
+const requestFlags: Partial<HttpFlags> = {
   headers: {
     Authorization: "Bearer <token>",
   },
 };
 ```
 
+`HttpRequestOptions` supports `timeout`, `headers`, `params`, `baseURL`, `responseType`, `auth`, `signal`, `transformRequest`, `transformResponse`, `validateStatus`, `includeCredentials`, and `withCredentials`.
+
 ## Adapter: AxiosHttpAdapter
 
-Description: Ready-to-use HTTP adapter based on Axios. Use it to interact with REST endpoints.
+Description: Ready-to-use HTTP adapter based on Axios.
 
 ```ts
 import { AxiosHttpAdapter } from "@decaf-ts/for-http/axios";
 import { HttpConfig } from "@decaf-ts/for-http";
 
 const config: HttpConfig = { protocol: "https", host: "api.example.com" };
-const adapter = new AxiosHttpAdapter(config);
+const adapter = new AxiosHttpAdapter(config, "api"); // optional alias
 ```
 
 ## Simple request helpers and options
 
-Description: Use adapter-level `get/post/put/delete` helpers for raw endpoint calls with typed request options.
+Description: Use adapter-level `get/post/put/delete` helpers for raw endpoint calls. Each helper returns an `HttpResponse` (`code`, `data`, optional `error`) and maps failures through `parseError`.
 
 ```ts
 import { AxiosHttpAdapter } from "@decaf-ts/for-http/axios";
-import { HttpConfig, HttpRequestOptions } from "@decaf-ts/for-http";
+import { HttpRequestOptions } from "@decaf-ts/for-http";
 
-const config: HttpConfig = { protocol: "https", host: "api.example.com" };
-const adapter = new AxiosHttpAdapter(config);
+const adapter = new AxiosHttpAdapter({ protocol: "https", host: "api.example.com" });
 
 const opts: HttpRequestOptions = {
   timeout: 3000,
@@ -54,7 +65,9 @@ const opts: HttpRequestOptions = {
   validateStatus: (status) => status < 500,
 };
 
-const users = await adapter.get("/v1/users", opts);
+const users = await adapter.get<{ id: string }[]>("/v1/users", opts);
+console.log(users.code, users.data);
+
 const created = await adapter.post("/v1/users", { name: "Alice" }, opts);
 const updated = await adapter.put("/v1/users/u1", { name: "Alice A." }, opts);
 const removed = await adapter.delete("/v1/users/u1", opts);
@@ -65,106 +78,119 @@ const removed = await adapter.delete("/v1/users/u1", opts);
 Description: Lightweight, model-centric service that delegates CRUD and bulk operations to the adapter.
 
 ```ts
+import { column, pk, table } from "@decaf-ts/core";
+import { Model, model, type ModelArg } from "@decaf-ts/decorator-validation";
 import { RestService } from "@decaf-ts/for-http";
 import { AxiosHttpAdapter } from "@decaf-ts/for-http/axios";
-import { HttpConfig } from "@decaf-ts/for-http";
 
-// Example model (assumes proper decaf-ts decorations elsewhere)
-class User {
-  id!: string;
-  name!: string;
+@table("users")
+@model()
+class User extends Model {
+  @pk() id!: string;
+  @column() name!: string;
+
+  constructor(arg?: ModelArg<User>) {
+    super(arg);
+  }
 }
 
-const config: HttpConfig = { protocol: "https", host: "api.example.com" };
-const adapter = new AxiosHttpAdapter(config);
+const adapter = new AxiosHttpAdapter({ protocol: "https", host: "api.example.com" });
+const users = new RestService(adapter, User);
 
-// Create a service bound to the User model
-const users = new RestService<User, any, typeof adapter>(adapter, User);
-
-// Create
-const created = await users.create({ id: "u1", name: "Alice" } as User);
-
-// Read
+const created = await users.create(new User({ id: "u1", name: "Alice" }));
 const found = await users.read("u1");
-
-// Update
-const updated = await users.update({ id: "u1", name: "Alice Cooper" } as User);
-
-// Delete
+const updated = await users.update(new User({ id: "u1", name: "Alice Cooper" }));
 const removed = await users.delete("u1");
 
-// Bulk create
+// Bulk operations use the /bulk path
 const many = await users.createAll([
-  { id: "u2", name: "Bob" } as User,
-  { id: "u3", name: "Carol" } as User,
+  new User({ id: "u2", name: "Bob" }),
+  new User({ id: "u3", name: "Carol" }),
 ]);
-
-// Bulk read
 const foundMany = await users.readAll(["u2", "u3"]);
-
-// Bulk update
 const updatedMany = await users.updateAll([
-  { id: "u2", name: "Bobby" } as User,
-  { id: "u3", name: "Caroline" } as User,
+  new User({ id: "u2", name: "Bobby" }),
+  new User({ id: "u3", name: "Caroline" }),
 ]);
-
-// Bulk delete
 const removedMany = await users.deleteAll(["u2", "u3"]);
 ```
 
+`RestService` disables validation and repository handlers, disables raw statements, and forces prepared simple/complex queries.
+
 ## Repository: RestRepository
 
-Description: Use this when you need decaf-ts "repository" decoration logic to run before hitting the HTTP backend.
+Description: Use this when you need decaf-ts repository decoration, query preparation, or repository lifecycle logic before hitting the HTTP backend.
 
 ```ts
 import { RestRepository } from "@decaf-ts/for-http";
 import { AxiosHttpAdapter } from "@decaf-ts/for-http/axios";
 import { HttpConfig } from "@decaf-ts/for-http";
+import { Model, model, type ModelArg } from "@decaf-ts/decorator-validation";
+import { column, OrderDirection, pk, table } from "@decaf-ts/core";
 
-class Product {
-  id!: number;
-  title!: string;
+@table("products")
+@model()
+class Product extends Model {
+  @pk() id!: number;
+  @column() title!: string;
+
+  constructor(arg?: ModelArg<Product>) {
+    super(arg);
+  }
 }
 
 const cfg: HttpConfig = { protocol: "https", host: "store.example.com" };
 const http = new AxiosHttpAdapter(cfg);
+const products = new RestRepository(http, Product);
 
-// Create a repository for Product
-const products = new RestRepository<Product, any, typeof http>(http, Product);
-
-// Typical repository interactions
-const p = await products.findById(101);
-// ... other repository APIs as provided by @decaf-ts/core Repository
+const product = await products.read(101);
+const found = await products.findBy("title", "Widget");
+const page = await products.paginateBy("title", OrderDirection.ASC, {
+  offset: 1,
+  limit: 10,
+});
 ```
 
-## Passing headers via flags/context
+`RestRepository` also exposes `url(...)` and prepared-statement helpers (`findBy`, `findOneBy`, `find`, `page`, `listBy`, `paginateBy`, `countOf`, `maxOf`, `minOf`, `avgOf`, `sumOf`, `distinctOf`, `groupOf`) that call `adapter.toRequest(query, ctx)`.
 
-Description: Supply headers for a specific operation using HttpFlags. These are typically carried inside a Context from @decaf-ts/db-decorators.
+## Passing headers via context
+
+Description: Supply per-call headers and correlation ids in a `Context` passed as the last argument.
 
 ```ts
-import { Context } from "@decaf-ts/db-decorators";
-import { OperationKeys } from "@decaf-ts/db-decorators";
-import { AxiosHttpAdapter, AxiosFlags } from "@decaf-ts/for-http/axios";
+import { Context } from "@decaf-ts/core";
 import { RestService } from "@decaf-ts/for-http";
+import { AxiosHttpAdapter } from "@decaf-ts/for-http/axios";
+import { Model, model, type ModelArg } from "@decaf-ts/decorator-validation";
+import { column, pk, table } from "@decaf-ts/core";
 
-class User { id!: string; name!: string; }
+@table("users")
+@model()
+class User extends Model {
+  @pk() id!: string;
+  @column() name!: string;
+
+  constructor(arg?: ModelArg<User>) {
+    super(arg);
+  }
+}
 
 const adapter = new AxiosHttpAdapter({ protocol: "https", host: "api.example.com" });
-const users = new RestService<User, any, typeof adapter>(adapter, User);
+const users = new RestService(adapter, User);
 
-// Generate flags for a READ operation (adds an empty headers obj you can override)
-const flags = adapter.flags<User>(OperationKeys.READ, User, { headers: { Authorization: "Bearer <token>" } });
+const ctx = new Context().accumulate({
+  headers: { Authorization: "Bearer <token>" },
+  correlationId: "req-123", // sent as x-correlation-id when config.headers is enabled
+});
 
-// Place flags into a context (shape depends on @decaf-ts/db-decorators; we cast here for example purposes)
-const ctx = { flags } as unknown as Context<AxiosFlags>;
-
-// Many decaf-ts operations accept an optional context/flags as the last argument
 const user = await users.read("u1", ctx);
 ```
 
+`HttpConfig.parsers` callbacks run against responses during `request(...)`; `TaskResponseParser` from `@decaf-ts/for-http/axios` reads the `x-pending-task` response header into context pending tasks.
+
 ## Auth handler contract
 
-`@decaf-ts/for-http` exposes the framework-agnostic `AuthHandler<EC, C, D>` base class used by the Nest integration and any other platform-specific auth bridge.
+`@decaf-ts/for-http` exposes the framework-agnostic `AuthHandler<EC, C, D>` base class used by the Nest and Express integrations and any other platform-specific auth bridge.
 
 Use `AuthHandler` when you need to:
 
@@ -178,22 +204,56 @@ Use `AuthHandler` when you need to:
 - roles satisfy role checks
 - namespaces satisfy namespace checks
 
-`@RequireNamespaces(...)` in `for-nest` is just the Nest-facing decorator that sets the route-level namespace metadata consumed by this base class.
+`@RequireNamespaces(...)` in `for-nest` / `for-express` sets the route-level namespace metadata consumed by this base class.
 
 ```ts
-import { AuthHandler, type AuthData } from "@decaf-ts/for-http/server";
+import {
+  AuthHandler,
+  type AuthData,
+  type AuthRequestLike,
+} from "@decaf-ts/for-http/server";
 import { Context, AuthorizationError, type ContextualArgs } from "@decaf-ts/core";
-import type { Constructor } from "@decaf-ts/decoration";
+import { Metadata } from "@decaf-ts/decoration";
 import { namespace } from "@decaf-ts/integrations/nest";
+import { Model, type ModelArg } from "@decaf-ts/decorator-validation";
 
 @namespace(["tenant:acme"])
-class Product {}
+class Product extends Model {
+  constructor(arg?: ModelArg<Product>) {
+    super(arg);
+  }
+}
 
-class MyAuthHandler extends AuthHandler<{ getHeader(name: string): string | undefined }, Context, AuthData> {
-  protected extractFromAuth(ctx: { getHeader(name: string): string | undefined }): AuthData {
-    const token = ctx.getHeader("authorization");
+class MyAuthHandler extends AuthHandler<
+  { getHeader(name: string): string | undefined },
+  Context,
+  AuthData
+> {
+  constructor() {
+    super();
+  }
+
+  protected requestFromContext(
+    ctx: { getHeader(name: string): string | undefined }
+  ): AuthRequestLike {
+    return { headers: { authorization: ctx.getHeader("authorization") } };
+  }
+
+  protected extractFromRequest(request: AuthRequestLike): AuthData {
+    const token = request.headers?.authorization as string | undefined;
     if (!token) throw new AuthorizationError("Unauthenticated");
-    return { user: token, roles: ["reader"], namespaces: ["tenant:acme"] };
+    return { user: token, roles: ["reader"], namespaces: ["tenant:acme"], verified: true };
+  }
+
+  protected override isPublicRequest(request: AuthRequestLike): boolean {
+    return request.path === "/health";
+  }
+
+  protected override bindToContext(ctx: Context, data: AuthData): void {
+    ctx.accumulate({
+      ...data,
+      UUID: data.user,
+    });
   }
 
   protected override async validate(
@@ -201,75 +261,125 @@ class MyAuthHandler extends AuthHandler<{ getHeader(name: string): string | unde
     routeRoles: string[] | undefined,
     routeNamespaces: string[] | undefined,
     skipModelNamespaces: boolean | undefined,
-    model: string | Constructor,
+    model: string | import("@decaf-ts/decoration").Constructor,
     ...args: ContextualArgs<Context>
   ): Promise<void> {
-    await super.validate(data, routeRoles, routeNamespaces, skipModelNamespaces, model, ...args);
+    await super.validate(
+      data,
+      routeRoles,
+      routeNamespaces,
+      skipModelNamespaces,
+      model,
+      ...args
+    );
   }
 }
 ```
 
-When you override `validate`, keep the trailing `Context` argument last. The base class uses that trailing argument to resolve the logging/contextual state.
+`requestFromContext`, `extractFromRequest`, and `isPublicRequest` are abstract and must be implemented. When you override `validate`, keep the trailing `Context` argument last; the base class uses it to resolve logging/contextual state. `authorize(executionContext, model, requiredRoles, requiredNamespaces?, skipModelNamespaces?, ...args)` expects the request `Context` as the last contextual argument (e.g. `authorize(ec, Model, roles, undefined, undefined, ctx)`). `inspect(request, ctx)`/`prime(request, ctx)` parse, verify, and only then bind the context; verification failures mark `verified: false` and rethrow.
 
 ## Subclassing: Custom HttpAdapter
 
-Description: Implement a custom adapter for a different HTTP client. You must implement request and CRUD methods at minimum.
+Description: Implement a custom adapter for a different HTTP client. `HttpAdapter` already implements `prepare`/`revert`, URL building, CRUD/bulk operations, and the `get/post/put/delete` helpers; a subclass needs to provide `getClient()`, `toRequest(...)`, and `request(...)` (and can override `parseError(...)`).
 
 ```ts
-import { HttpAdapter, HttpConfig, HttpFlags } from "@decaf-ts/for-http";
-import { Context } from "@decaf-ts/db-decorators";
+import {
+  HttpAdapter,
+  HttpConfig,
+  HttpFlags,
+  HttpRequestOptions,
+} from "@decaf-ts/for-http";
+import {
+  Context,
+  MaybeContextualArg,
+  PersistenceKeys,
+  PreparedStatement,
+} from "@decaf-ts/core";
+import { BaseError } from "@decaf-ts/db-decorators";
 
-// Hypothetical client types
-type MyClient = { request: <T>(config: any) => Promise<T>; get: <T>(url: string) => Promise<T>; post: <T>(url: string, body: any) => Promise<T>; put: <T>(url: string, body: any) => Promise<T>; delete: <T>(url: string) => Promise<T>; };
+type MyRequestConfig = {
+  method: "GET" | "POST" | "PUT" | "DELETE";
+  url: string;
+  data?: unknown;
+  headers?: Record<string, string>;
+};
 
-type MyRequestConfig = { url: string; method: "GET"|"POST"|"PUT"|"DELETE"; data?: any; headers?: Record<string,string>; };
+class MyClient {
+  async request<T>(config: MyRequestConfig): Promise<T> {
+    // Bridge to your HTTP client here.
+    return ({} as T);
+  }
+}
 
-type MyFlags = HttpFlags;
-
-type MyContext = Context<MyFlags>;
-
-class MyHttpAdapter extends HttpAdapter<HttpConfig, MyClient, MyRequestConfig, MyFlags, MyContext> {
-  constructor(config: HttpConfig, alias?: string) { super(config, "my-client", alias); }
+class MyHttpAdapter extends HttpAdapter<
+  HttpConfig,
+  MyClient,
+  MyRequestConfig,
+  PreparedStatement<any>,
+  Context<HttpFlags>
+> {
+  constructor(config: HttpConfig, alias?: string) {
+    super(config, "my-client", alias);
+  }
 
   protected override getClient(): MyClient {
-    // create and return your HTTP client instance
+    return new MyClient();
+  }
+
+  override toRequest(
+    queryOrContextOrMethod: any,
+    contextOrUrl?: any,
+    data?: unknown,
+    options?: HttpRequestOptions
+  ): MyRequestConfig {
+    if (typeof queryOrContextOrMethod === "string") {
+      return {
+        method: queryOrContextOrMethod,
+        url: contextOrUrl as string,
+        data,
+        headers: options?.headers,
+      };
+    }
+
+    const query =
+      queryOrContextOrMethod instanceof Context
+        ? undefined
+        : (queryOrContextOrMethod as PreparedStatement<any>);
+    const context =
+      queryOrContextOrMethod instanceof Context
+        ? (queryOrContextOrMethod as Context<HttpFlags>)
+        : (contextOrUrl as Context<HttpFlags> | undefined);
+
     return {
-      request: async <T>(c: any) => ({} as T),
-      get: async <T>(url: string) => ({} as T),
-      post: async <T>(url: string, body: any) => ({} as T),
-      put: async <T>(url: string, body: any) => ({} as T),
-      delete: async <T>(url: string) => ({} as T),
+      method: "GET",
+      url: query
+        ? this.url(
+            query.class,
+            [PersistenceKeys.STATEMENT, query.method, ...(query.args || [])],
+            query.params as any
+          )
+        : "",
+      headers: context ? this.toHeaders(context) : {},
     };
   }
 
-  override async request<V>(details: MyRequestConfig): Promise<V> {
-    // bridge to your client’s request API
+  override async request<V>(
+    details: MyRequestConfig,
+    ...args: MaybeContextualArg<Context<HttpFlags>>
+  ): Promise<V> {
     return this.client.request<V>(details);
   }
 
-  async create(table: string, id: string|number, model: Record<string, any>): Promise<Record<string, any>> {
-    const url = this.url(table);
-    return this.client.post(url, model);
+  override parseError<E extends BaseError>(err: Error, ...args: any[]): E {
+    return HttpAdapter.parseError(err, ...args);
   }
-
-  async read(table: string, id: string|number|bigint): Promise<Record<string, any>> {
-    const url = this.url(table, { id: id as string|number });
-    return this.client.get(url);
-  }
-
-  async update(table: string, id: string|number, model: Record<string, any>): Promise<Record<string, any>> {
-    const url = this.url(table);
-    return this.client.put(url, model);
-  }
-
-  async delete(table: string, id: string|number|bigint): Promise<Record<string, any>> {
-    const url = this.url(table, { id: id as string|number });
-    return this.client.delete(url);
-  }
-
-  // Optionally override parseError(err) to normalize client-specific errors
 }
 ```
+
+Notes:
+- The constructor's second argument is the flavour (e.g. `"my-client"`); an optional alias is third.
+- `this.client` lazily calls `getClient()`.
+- `HttpAdapter.parseError` is a static helper; the concrete subclass must implement the instance `parseError` that `get/post/put` call (delegate to the static helper). `AxiosHttpAdapter.parseError` delegates to the static helper.
 
 ## Task Engine & Migration tips
 
@@ -424,7 +534,7 @@ Marks a model for webhook observation. Only models decorated with `@hook` genera
 ```ts
 import { hook } from "@decaf-ts/for-http/hooks";
 import { OperationKeys } from "@decaf-ts/db-decorators";
-import { Model, model } from "@decaf-ts/decorator-validation";
+import { Model, model, type ModelArg } from "@decaf-ts/decorator-validation";
 import { table, pk, column } from "@decaf-ts/core";
 
 @table("products")
@@ -433,19 +543,29 @@ import { table, pk, column } from "@decaf-ts/core";
 export class Product extends Model {
   @pk() id!: string;
   @column() name!: string;
+
+  constructor(arg?: ModelArg<Product>) {
+    super(arg);
+  }
 }
 
 // Limit to specific operations
+@table("audit_logs")
+@model()
 @hook([OperationKeys.CREATE, OperationKeys.DELETE])
 export class AuditLog extends Model {
   @pk() id!: string;
   @column() message!: string;
+
+  constructor(arg?: ModelArg<AuditLog>) {
+    super(arg);
+  }
 }
 ```
 
 The decorator generates topics from the model name and operations:
 - `Product` with `[CREATE, UPDATE, DELETE]` → `product.created`, `product.updated`, `product.deleted`
-- With `allowWildcard: true` in the config, an additional `product.*` topic is registered
+- Setting `allowWildcard: true` on the delivery config adds a `product.*` wildcard topic to the observed topic list
 
 ### Topic Matching
 
@@ -469,11 +589,19 @@ import { AxiosHttpAdapter } from "@decaf-ts/for-http/axios";
 import { NanoAdapter } from "@decaf-ts/for-nano";
 import { Context } from "@decaf-ts/core";
 
+const ctx = new Context().accumulate({
+  operation: "init",
+  headers: {},
+  overrides: {},
+});
+
 const deliveryService = new WebhookDeliveryService<NanoAdapter>();
 
-await deliveryService.initialize({
+// boot() initializes the persistence client, registers transformers, runs the optional
+// callback, and auto-starts when config.autoStart is true.
+await deliveryService.boot({
   adapter: NanoAdapter,           // Adapter constructor or instance
-  config: { ... },                // Adapter configuration
+  config: { ... },                // Adapter configuration (when passing a constructor)
   httpAdapter: AxiosHttpAdapter,  // For sending HTTP POST to endpoints
   httpConfig: { protocol: "http", host: "localhost:3000" },
   mode: WebhookDeliveryMode.POLLING,
@@ -483,7 +611,7 @@ await deliveryService.initialize({
   batchSize: 10,                  // Deliveries per batch
   pollIntervalMs: 100,            // Poll interval in ms
   gracefulShutdownMsTimeout: 30_000, // Max wait for in-flight deliveries on shutdown
-  allowWildcard: true,            // Register `model.*` topics
+  allowWildcard: true,            // Add `model.*` topics to the observed list
   callback: async (adapter) => {  // Optional post-init callback
     await adapter["index"](
       WebhookEventRecord,
@@ -491,9 +619,9 @@ await deliveryService.initialize({
       WebhookDelivery
     );
   },
-}, Context.factory({ operation: "init", headers: {}, overrides: {} }));
+}, ctx);
 
-// Start the delivery engine
+// Start the delivery engine (required when autoStart is false)
 await deliveryService.start(ctx);
 
 // Manually process a batch (useful in tests or manual mode)
@@ -505,6 +633,8 @@ await deliveryService.replayEvent(eventId, ctx);
 // Graceful shutdown — stops polling, waits for in-flight deliveries
 await deliveryService.stop(ctx);
 ```
+
+`boot()` is the public entry point (it wraps the `initialize()` implementation on `ClientBasedService`).
 
 **Delivery modes:**
 - `POLLING`: A background loop claims and processes due deliveries every `pollIntervalMs`. Suitable for most production setups.
@@ -544,16 +674,20 @@ The publisher:
 CRUD service for `WebhookSubscription` with convenience methods:
 
 ```ts
-import { WebhookSubscriptionService } from "@decaf-ts/for-http/hooks";
+import { WebhookSubscriptionService, WebhookSubscription } from "@decaf-ts/for-http/hooks";
 
 const subService = new WebhookSubscriptionService();
 
 // Create a subscription (active defaults to true)
-const sub = await subService.create({
-  topic: "product.*",
-  url: "https://example.com/webhooks",
-  secret: "my-hmac-secret",
-}, ctx);
+const sub = await subService.create(
+  new WebhookSubscription({
+    topic: "product.*",
+    url: "https://example.com/webhooks",
+    secret: "my-hmac-secret",
+    active: true,
+  }),
+  ctx
+);
 
 // List active subscriptions
 const active = await subService.list(ctx);
@@ -631,7 +765,7 @@ The middleware:
 1. Extracts the signature from the configured header (supports `hmac-sha256=`, `sha256=`, or raw hex)
 2. Looks up the subscription by matching the request URL to `WebhookSubscription.url`
 3. Verifies the HMAC-SHA256 signature using `timingSafeEqual` (constant-time comparison)
-4. Returns `400` (missing/invalid signature) or `401` (subscription not found / signature mismatch) on failure
+4. Returns `400` when the signature header is missing or malformed, and `401` when the subscription is unknown or the signature does not match
 
 ### Retry Strategy
 
@@ -657,13 +791,15 @@ After `maxAttempts` (default 12) the delivery is marked `FAILED` permanently. Th
 In a NestJS application, use `DecafWebhookModule` which auto-generates CRUD controllers for the three webhook models plus action endpoints:
 
 ```ts
-import { DecafWebhookModule } from "@decaf-ts/for-nest";
+import { DecafWebhookModule } from "@decaf-ts/for-nest/webhooks";
+import { RamAdapter } from "@decaf-ts/core/ram";
+import { RamTransformer } from "@decaf-ts/for-http/server";
 
 @Module({
   imports: [
-    await DecafWebhookModule.forRoot({
+    await DecafWebhookModule.forRootAsync({
       conf: [
-        [NanoAdapter, nanoConfig, new WebhookRamTransformer()],
+        [RamAdapter, { UUID: "webhook-user" }, new RamTransformer()],
       ],
       webhookApiPath: "webhooks", // default
       initialization: async () => { /* optional post-boot logic */ },
@@ -673,6 +809,8 @@ import { DecafWebhookModule } from "@decaf-ts/for-nest";
 })
 export class AppModule {}
 ```
+
+Note: the webhook module is exposed from the `@decaf-ts/for-nest/webhooks` subpath, not from the package root.
 
 This registers:
 - **CRUD controllers** for `WebhookSubscription`, `WebhookEventRecord`, and `WebhookDelivery` (auto-generated via `FromModelController`)
@@ -688,14 +826,17 @@ This registers:
 import {
   WebhookDeliveryService,
   WebhookSubscriptionService,
+  WebhookSubscription,
   WebhookDeliveryMode,
-  WebhookStatus,
   hook,
 } from "@decaf-ts/for-http/hooks";
 import { AxiosHttpAdapter } from "@decaf-ts/for-http/axios";
-import { NanoAdapter } from "@decaf-ts/for-nano";
 import { RamAdapter, RamFlavour } from "@decaf-ts/core/ram";
-import { Context } from "@decaf-ts/core";
+import { column, Context, pk, Repository, table } from "@decaf-ts/core";
+import { Model, model, type ModelArg } from "@decaf-ts/decorator-validation";
+import { OperationKeys } from "@decaf-ts/db-decorators";
+
+const ctx = new Context();
 
 // 1. Define a model with @hook
 @table("products")
@@ -704,19 +845,23 @@ import { Context } from "@decaf-ts/core";
 class Product extends Model {
   @pk() id!: string;
   @column() name!: string;
+
+  constructor(arg?: ModelArg<Product>) {
+    super(arg);
+  }
 }
 
 // 2. Set up the delivery service
-const deliveryService = new WebhookDeliveryService<NanoAdapter>();
-await deliveryService.initialize({
-  adapter: NanoAdapter,
-  config: nanoConfig,
+const deliveryService = new WebhookDeliveryService<RamAdapter>();
+await deliveryService.boot({
+  adapter: RamAdapter,
+  config: { UUID: "webhook-user" },
   httpAdapter: AxiosHttpAdapter,
   httpConfig: { protocol: "http", host: "localhost:9090" },
   mode: WebhookDeliveryMode.POLLING,
   autoStart: true,
   models: [Product],
-  flavours: ["nano"],
+  flavours: [RamFlavour],
   batchSize: 10,
   pollIntervalMs: 500,
   gracefulShutdownMsTimeout: 30_000,
@@ -725,15 +870,19 @@ await deliveryService.initialize({
 
 // 3. Create a subscription
 const subService = new WebhookSubscriptionService();
-await subService.create({
-  topic: "product.*",
-  url: "https://my-app.com/hooks/product",
-  secret: "super-secret",
-}, ctx);
+await subService.create(
+  new WebhookSubscription({
+    topic: "product.*",
+    url: "https://my-app.com/hooks/product",
+    secret: "super-secret",
+    active: true,
+  }),
+  ctx
+);
 
 // 4. Create a product — this triggers a webhook event
 const productRepo = Repository.forModel(Product);
-await productRepo.create({ id: "p1", name: "Widget" }, ctx);
+await productRepo.create(new Product({ id: "p1", name: "Widget" }), ctx);
 
 // 5. The polling loop picks up the delivery and POSTs to the subscription URL
 //    (happens automatically when autoStart is true)
@@ -743,21 +892,108 @@ await deliveryService.stop(ctx);
 await deliveryService.shutdown(ctx);
 ```
 
-## Constants and Types (axios)
-## Constants and Types (axios)
+## Server controllers
 
-Description: Utilities specific to the Axios implementation.
+Description: Define route metadata and generate model controllers with `@decaf-ts/for-http/server`.
 
 ```ts
-import { AxiosFlavour, AxiosFlags } from "@decaf-ts/for-http/axios";
+import {
+  get,
+  post,
+  route,
+  ServerControllerBuilder,
+  ModelControllerFactory,
+} from "@decaf-ts/for-http/server";
 
-// AxiosFlavour is the adapter flavour identifier string: "axios"
-console.log(AxiosFlavour);
+class HealthController {
+  @get("/health")
+  health() {
+    return { ok: true };
+  }
+}
 
-// AxiosFlags is a type alias of HttpFlags; useful for contexts with Axios
-const f: AxiosFlags = { headers: { "X-Trace": "1" } };
+// Builder: build the method first, then build the controller class
+const builder = new ServerControllerBuilder()
+  .withPrefix("/api")
+  .withPath("users");
+builder
+  .addMethod()
+  .withMethod("GET")
+  .withPath("/ping")
+  .withImplementation(() => "ok")
+  .build();
+const Controller = builder.build();
+console.log((Controller as any).__routes__);
+
+// Generated model controller: CRUD, bulk, statement, find*/page, listBy/paginateBy + grouping
+const UsersController = ModelControllerFactory.create(User, undefined, {
+  idInUrl: true,
+  allowStatementlessQuery: true,
+  allowGroupingQueries: { count: true, group: false },
+  allowBulkStatement: { create: true, read: true, update: false, delete: true },
+  auth: { public: false, roles: ["admin"] },
+});
 ```
 
+`get`, `post`, `put`, `patch`, `del`, and `route(method, path)` attach route metadata to methods. `ServerControllerBuilder.build()` creates a class exposing the stored methods plus `__routes__` and `__routeMap__`. `ModelControllerFactory.create(ModelClass, persistence?, config?)` config flags:
+- `idInUrl` (default `false`) — POST create carries the pk in the URL; must match `HttpConfig.idInUrl`.
+- `allowStatementlessQuery` (default `true`) — adds complex query routes discovered from `@query` / `@route` metadata.
+- `allowGroupingQueries` (default `true`) — boolean or per-query flags (`count`, `avg`, `max`, `min`, `sum`, `distinct`, `group`).
+- `allowBulkStatement` (default `true`) — boolean or per-operation flags (`create`, `read`, `update`, `delete`).
+- `auth` — `{ public?, roles?, namespaces?, skipModelRoles?, skipModelNamespaces? }`.
+
+## SSE event consumption
+
+Description: Consume server-sent model change events with `ServerEventConnector`, or let an adapter bridge its observers with `HttpDispatcher`.
+
+```ts
+import { ServerEventConnector } from "@decaf-ts/for-http";
+import { AxiosHttpAdapter } from "@decaf-ts/for-http/axios";
+
+const connector = ServerEventConnector.open(
+  "https://api.example.com/events",
+  () => ({ Authorization: "Bearer <token>" }), // sync or async headers, evaluated per (re)connection
+  { reconnectDelayMs: 1000, maxReconnectDelayMs: 30000 } // optional back-off policy
+);
+
+const unsubscribe = connector.addListener({
+  onEvent([modelName, operation, id, payload]) {
+    console.log(modelName, operation, id, payload);
+  },
+  onError(err) {
+    console.error(err);
+  },
+});
+
+await connector.ensureListening();
+console.log(connector.isOpen(), connector.isConnected());
+
+// Adapter-side bridge: adapter.observe(...) syncs subscriptions and forwards SSE events
+const adapter = new AxiosHttpAdapter({
+  protocol: "https",
+  host: "api.example.com",
+  eventsListenerPath: "/events",
+  eventsSubscription: false,
+  eventHeaderResolver: () => ({ Authorization: "Bearer <token>" }),
+});
+```
+
+`ServerEventConnector.open(url, headers?, options?)` caches one connector per URL; `unsubscribe()`/`removeListener(...)` unregisters a handler and closes the connection when the last listener is removed. `ServerEventConnector.get(url)` returns the cached connector or throws; `ServerEventConnector.close(url)` closes it. `close(force = true)` tears down a connection even while listeners remain.
+
+
+
+## FAQ / Known issues
+
+- **Should I use `RestService` or `RestRepository`?** `RestService` is the default (and `adapter.repository()` returns it). Use `RestRepository` when you need repository decoration/handlers or prepared query helpers (`findBy`, `listBy`, `paginateBy`, grouping) before the request. `RestService` disables validation/handlers and raw statements.
+- **Why do `Statement().build()` / `parseCondition()` / `Sequence()` throw `UnsupportedError`?** Raw queries and sequences are not natively available on `HttpAdapter`. Use prepared statements (`findBy`, `listBy`, `page`, `paginateBy`, `@query`) or implement the methods in a subclass.
+- **`POST /<table>` vs `POST /<table>/<pk...>`?** Creates default to `POST /<table>` with the pk in the body. Set `HttpConfig.idInUrl: true` on the client **and** `idInUrl: true` in `ModelControllerFactoryConfig`/`controllerConfig` on the server so both sides agree. Updates always include the pk in the URL.
+- **Why does `allowStatementlessQuery` not remove my routes?** Despite its historical name it is an enabler: default `true` adds complex query routes; set it to `false` to keep only the built-in CRUD/bulk/find/statement routes.
+- **Where are request headers read from?** Put them in the `Context` (`headers` slot). If `HttpConfig.headers` is enabled (default) the context `correlationId` is also sent as `x-correlation-id`; set `headers: false` to disable that header.
+- **Why does my webhook subscription not match?** Topics are `<model>.<action>` in lowercase (`product.created`). Use `product.*` for all actions of a model, `*.*` for everything, or enable `allowWildcard: true` on the delivery config. A bare model name is treated as `<model>.*`; a mid-pattern `*` matches exactly one segment, a trailing `*` swallows the rest.
+- **Why does `WebhookDeliveryService` say "Config not initialized"?** Call `await deliveryService.boot(config, ctx?)` before `start()`/`processBatch()`/`stop()`.
+- **Why does signature verification return 401?** The middleware verifies the HMAC-SHA256 of the raw request body (`rawBody` Buffer/string is preferred; fallback is `JSON.stringify(req.body)`) and looks up the subscription by request URL. Header missing/malformed returns 400; unknown subscription or mismatched signature returns 401.
+- **`for-nest` webhooks import fails?** Import `DecafWebhookModule` from `@decaf-ts/for-nest/webhooks`; the package root does not re-export it.
+- **Custom adapter has no `getClient`?** `Adapter` declares `protected abstract getClient(): CONN`; implement it and `toRequest(...)`/`request(...)` on your `HttpAdapter` subclass. The base handles CRUD/bulk/URL building.
 
 ## Coding Principles
 

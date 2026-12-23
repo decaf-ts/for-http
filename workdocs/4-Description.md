@@ -1,60 +1,45 @@
 # decaf-ts/for-http — Detailed Description
 
-This package provides a small, focused HTTP integration for decaf-ts. It introduces a generic HttpAdapter abstraction that maps REST semantics (create/read/update/delete and bulk variants) onto decaf-ts repositories and services, plus minimal configuration and flags. A ready-to-use Axios adapter is included.
+This package provides the HTTP integration layer for decaf-ts on both the client and server side.
 
-Core goals
-- Keep HTTP concerns decoupled from models and repositories.
-- Provide a consistent CRUD surface over REST endpoints.
-- Allow custom clients (via subclassing HttpAdapter) while shipping an Axios implementation.
-- Offer simple configuration (protocol/host) and request-scoped headers via flags/context.
+## Package exports
 
-Key building blocks
-- HttpConfig: A minimal connection config with protocol and host.
-- HttpFlags: Extends RepositoryFlags to include optional HTTP headers.
-- HttpAdapter<Y, CON, Q, F, C>:
-  - Extends the core Adapter to focus on HTTP.
-  - Adds default flags() with headers support.
-  - Provides URL building (protected url()) and error parsing (parseError()).
-  - Declares abstract request(), create(), read(), update(), delete().
-  - Declares optional/unsupported-by-default raw(), Sequence(), Statement(), parseCondition() that concrete adapters may implement if needed.
-  - repository() returns RestService as the default repository/service implementation for this adapter type.
-- RestService<M, Q, A, F, C>:
-  - Lightweight, model-centric service that delegates to the HttpAdapter for CRUD and bulk operations.
-  - Converts between model instances and plain records using adapter.prepare() and adapter.revert().
-  - Manages a list of observers (observe/unObserve/updateObservers) that can be refreshed after changes.
-- RestRepository<M, Q, A, F, C>:
-  - A Repository that works with an HttpAdapter; use it if you need decaf-ts repository decoration/logic before sending to the backend.
-  - Not the default repository for the HTTP adapter (that role is fulfilled by RestService); intended for cases where repository lifecycle logic matters.
-- AxiosHttpAdapter:
-  - Concrete implementation of HttpAdapter built on Axios.
-  - Implements request and CRUD operations using Axios.request/get/post/put/delete.
-  - Uses HttpConfig for base URL construction and inherits header flag behavior.
+| Subpath | Purpose |
+|---|---|
+| `@decaf-ts/for-http` | Core adapter, REST service/repository, prepared statements and pagination, HTTP errors, SSE event connector, and re-exports of the Axios adapter. |
+| `@decaf-ts/for-http/axios` | `AxiosHttpAdapter`, `AxiosFlavour`, `AxiosFlags`, and `TaskResponseParser`. |
+| `@decaf-ts/for-http/server` | Server primitives: route decorators, controller builders/factories, `AuthHandler`, request-to-context transformers, logging and gates. |
+| `@decaf-ts/for-http/hooks` | Webhook engine: models, `@hook`, publisher/subscription/delivery/worker services, signature middleware and override side effects. |
+| `@decaf-ts/for-http/hooks/utils` | Webhook helpers: `matchesTopic`, `signWebhookPayload`, `verifyWebhookSignature`, `computeNextAttempt`, `keyToTopic`. |
 
-Flow overview
-1. Instantiate a concrete adapter (e.g., AxiosHttpAdapter) with an HttpConfig.
-2. Get a repository/service for a given model (the default is RestService via adapter.getRepository(), or instantiate RestService/RestRepository directly).
-3. Call CRUD methods (create/read/update/delete) or their bulk equivalents (createAll/readAll/updateAll/deleteAll) on the service or repository. The service:
-   - Derives the table/collection name from the model’s decaf-ts metadata.
-   - Uses adapter.prepare() to serialize the model and extract its ID.
-   - Invokes the adapter’s HTTP methods.
-   - Uses adapter.revert() to rehydrate responses back into model instances.
-4. Optionally provide HttpFlags (e.g., headers) in the Context to influence requests.
+## Client side
 
-URL building and error handling
-- HttpAdapter.url() builds URLs as `${protocol}://${host}/${tableName}` and appends encoded query parameters when provided, ensuring spaces are encoded as %20.
-- HttpAdapter.parseError() currently returns the error unchanged (as BaseError) but is intended to be overridden/extended by concrete adapters to normalize HTTP/client errors.
+- **`HttpConfig`** configures the adapter: `protocol`, `host`, optional `idInUrl`, `headers`, `parsers`, `events`, `eventsSubscription`, `eventsListenerPath`, `eventHeaderResolver`, and `eventsReconnect`.
+- **`HttpFlags`** extends `AdapterFlags` with optional `headers`. Request headers can be supplied per call through a `Context` (`headers` slot); when `config.headers` is enabled (default), the context `correlationId` is also forwarded as `x-correlation-id`.
+- **`HttpAdapter<CONF, CON, REQ, Q, C>`** is the abstract base:
+  - `url(...)` builds `${protocol}://${host}/<kebab-table>[/<path params>][?<query>]` with URL encoding.
+  - `prepare(...)`/`revert(...)` serialize and rehydrate models, preserving persistence metadata.
+  - `create/read/update/delete` and `createAll/readAll/updateAll/deleteAll` are implemented on top of `toRequest(...)` and `request(...)`. Creates use `POST /<table>` unless `HttpConfig.idInUrl` is `true` (then `POST /<table>/<pk...>`); updates always use `PUT /<table>/<pk...>`. Bulk routes use the `/bulk` path.
+  - `get/post/put/delete` provide typed simple request helpers returning `HttpResponse` (`code`, `data`, optional `error`).
+  - `parseError(...)` maps HTTP statuses/client errors to decaf errors through `parseHttpError` and the error-name table.
+  - `Statement()` returns `HttpStatement` (prepared statements only; raw query building/condition parsing throws `UnsupportedError`). `Paginator()` returns `HttpPaginator`, which pages prepared `findBy`/`listBy` queries through `pageBy`. `Sequence()`, `parseCondition()`, and raw `Statement.build` are unsupported by default.
+  - `repository()` returns `RestService` as the default repository class.
+- **`RestService<M, A, Q>`** is the default model-centric service for CRUD over HTTP. It disables validation/handlers and raw statements and forces prepared simple/complex queries.
+- **`RestRepository<M, A, Q>`** enables repository decoration/query preparation before sending the request; use it when repository lifecycle logic matters.
+- **`AxiosHttpAdapter`** implements the adapter with Axios (`Axios` client), `toRequest(...)`, response normalization/parsing, and error mapping.
+- **`ServerEventConnector`** opens/caches one SSE stream per URL, fans normalized `[modelName, operation, id, payload]` events to listeners, ignores heartbeats, reconnects with exponential backoff, and closes when the last listener is removed. `HttpDispatcher` bridges adapter observations to that SSE stream (using `eventsListenerPath`, optional subscription mode, and `eventHeaderResolver` headers).
 
-Bulk operations
-- RestService implements createAll, readAll, updateAll, deleteAll. These delegate to similarly named adapter methods (which are expected to exist on the base Adapter implementation from @decaf-ts/core), allowing efficient batched operations where supported by the backend.
+## Server side
 
-Unsupported APIs by default
-- Some persistence APIs from the core (raw, Sequence, Statement, parseCondition) are not meaningful out of the box for a generic HTTP adapter, so HttpAdapter throws UnsupportedError for them. Concrete adapters targeting specific backends can choose to implement these.
+- **Routing/controllers**: `route`, `get`, `post`, `put`, `patch`, `del`, `ServerControllerBuilder`/`ServerMethodBuilder`, and `ModelControllerFactory`. The factory derives CRUD, bulk, statement, `listBy`/`paginateBy`, `find*`/`page`, complex query and grouping routes from model metadata. Config flags: `idInUrl`, `allowStatementlessQuery` (default `true`), `allowGroupingQueries` (default `true`; boolean or per-query flags), `allowBulkStatement` (default `true`; boolean or per-operation flags), and `auth` (`public`, `roles`, `namespaces`, `skipModelRoles`, `skipModelNamespaces`). Composed primary keys get fallback routes for legal key shapes (including `@composed(..., filterEmpty)`).
+- **Auth**: `AuthHandler<EC, C, D>` is the framework-agnostic base. Concrete handlers implement `requestFromContext`, `extractFromRequest`, and `isPublicRequest`; optionally override `parseFromRequest`, `validateAuth`, `bindToContext`, role/namespace getters, and `validate`. `authorize(...)` resolves roles/namespaces from `@roles`/`@namespace` metadata and passes the request context last. `inspect`/`prime` verify before binding and record `verified`.
+- **Transformers**: `RequestToContextTransformer` and `requestToContextTransformer(flavour)` register a transformer per adapter flavour. `RamTransformer` maps context `user` to `{ UUID: user, overrides: {} }` and is registered for `ram`.
+- **Webhooks**: `@hook` marks models for event publishing. Three persistence models (`WebhookSubscription`, `WebhookEventRecord`, `WebhookDelivery`) back `WebhookSubscriptionService`, `WebhookPublisherService`, `WebhookDeliveryService` (polling or synchronous delivery), and `WebhookSignatureMiddleware`. Payloads are signed with HMAC-SHA256 and retried with exponential backoff (30s, 1m, 2m, ... capped at 30m; default 12 attempts).
+- **Errors**: HTTP-specific errors (`MethodNotAllowedError`, `NotAcceptableError`, `RequestTimeoutError`, `PayloadTooLargeError`, `UnsupportedMediaTypeError`, `TooManyRequestsError`, `BadGatewayError`, `GatewayTimeoutError`) plus `parseHttpError` satisfy the shared contract with the decaf server integrations.
 
-When to use RestService vs RestRepository
-- Use RestService by default for straightforward CRUD over REST endpoints.
-- Use RestRepository if you need repository-level decoration logic (e.g., hooks, rules) to run on your models before hitting the HTTP layer.
+## Flow overview
 
-Extending with another HTTP client
-- Subclass HttpAdapter and implement request(), create(), read(), update(), delete().
-- Override parseError() to translate client-specific errors to your app’s BaseError.
-- Optionally implement raw(), Sequence(), Statement(), parseCondition() if your backend/client supports those features.
+1. Instantiate a concrete adapter (normally `AxiosHttpAdapter`) with an `HttpConfig`.
+2. Resolve a repository/service for a model (`RestService` by default, or `RestRepository`/`Repository.forModel`).
+3. Call CRUD or bulk methods, or raw helpers; pass a `Context` last to carry headers, correlation id, flags, and logging state.
+4. On the server side, generate controllers with `ModelControllerFactory` (or build them manually), authorize with an `AuthHandler`, and optionally expose SSE events and webhook delivery.
