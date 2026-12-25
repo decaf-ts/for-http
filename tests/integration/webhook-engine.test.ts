@@ -16,6 +16,7 @@ import {
   createdBy,
   updatedBy,
   Repository,
+  OrderDirection,
   uuid,
   column,
   PersistenceObserver,
@@ -173,6 +174,7 @@ describe("Webhook Engine Full Integration Test", () => {
   let server: http.Server;
   let serverUrl: string;
   let receivedRequests: Array<{ url: string; body: any; headers: any }> = [];
+  let callbackInvoked = false;
 
   describe("basic observable pipeline", () => {
     beforeAll(async () => {
@@ -295,17 +297,8 @@ describe("Webhook Engine Full Integration Test", () => {
         pollIntervalMs: 500,
         flavours: [RamFlavour],
         allowWildcard: true,
-        callback: async (adapter) => {
-          try {
-            await adapter["index"](
-              WebhookEventRecord,
-              WebhookSubscription as any,
-              WebhookDelivery as any
-            );
-            console.log("indexes created");
-          } catch (e: unknown) {
-            console.error("failed to index", e);
-          }
+        callback: async () => {
+          callbackInvoked = true;
         },
       };
 
@@ -319,6 +312,62 @@ describe("Webhook Engine Full Integration Test", () => {
       expect(subRepo).toBeInstanceOf(NanoRepository);
       expect(eventRepo).toBeInstanceOf(NanoRepository);
       expect(deliveryRepo).toBeInstanceOf(NanoRepository);
+      expect(callbackInvoked).toBe(true);
+    });
+
+    it("indexes webhook models automatically without find warnings", async () => {
+      const client = (nanoAdapter as any).client;
+      const originalFind = client.find.bind(client);
+      const findWarnings: string[] = [];
+      const findSpy = jest
+        .spyOn(client, "find")
+        .mockImplementation(async (query: any) => {
+          const response = await originalFind(query);
+          if (response?.warning) findWarnings.push(String(response.warning));
+          return response;
+        });
+
+      try {
+        const now = new Date();
+        await deliveryRepo
+          .select()
+          .where(
+            deliveryRepo
+              .attr("status")
+              .in([WebhookStatus.PENDING, WebhookStatus.FAILED])
+              .and(deliveryRepo.attr("nextAttemptAt").lte(now))
+          )
+          .orderBy("nextAttemptAt", OrderDirection.ASC)
+          .limit(10)
+          .execute();
+
+        await deliveryRepo
+          .select()
+          .where(deliveryRepo.attr("eventId").eq("missing-event"))
+          .orderBy("createdAt", OrderDirection.ASC)
+          .thenBy("id", OrderDirection.ASC)
+          .limit(10)
+          .execute();
+
+        await eventRepo
+          .select()
+          .where(eventRepo.attr("topic").eq("product.created"))
+          .orderBy("createdAt", OrderDirection.DSC)
+          .limit(1)
+          .execute();
+
+        await subRepo
+          .select()
+          .where(subRepo.attr("active").eq(true))
+          .orderBy("createdAt", OrderDirection.DSC)
+          .thenBy("id", OrderDirection.DSC)
+          .limit(250)
+          .execute();
+
+        expect(findWarnings).toEqual([]);
+      } finally {
+        findSpy.mockRestore();
+      }
     });
 
     afterAll(async () => {

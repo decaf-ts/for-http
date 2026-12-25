@@ -1,5 +1,5 @@
 import { it } from "@decaf-ts/for-testing";
-import { Repository } from "@decaf-ts/core";
+import { OrderDirection, Repository } from "@decaf-ts/core";
 import { WebhookStatus } from "../../src/server/hooks/constants";
 import { NanoAdapter } from "@decaf-ts/for-nano";
 import { WebhookDelivery } from "../../src/server/hooks";
@@ -75,7 +75,9 @@ describe("Webhook indexes", () => {
     const conf = await createNanoTestResources();
     adapter = new NanoAdapter(conf);
     await adapter.initialize();
-    await (adapter as any).index(WebhookDelivery);
+    // Model registration happens through Repository.forModel after initialize;
+    // the adapter queues and settles index creation before the first query.
+    void Repository.forModel(WebhookDelivery, adapter.alias);
   }, 120000);
 
   afterAll(async () => {
@@ -135,18 +137,46 @@ describe("Webhook indexes", () => {
     // const ctx = new Context({});
     // ctx.set("user", "test");
 
-    const due = await repo
-      .select()
-      .where(
-        repo
-          .attr("status")
-          .in([WebhookStatus.PENDING, WebhookStatus.FAILED])
-          .and(repo.attr("nextAttemptAt").lte(now))
-      )
-      .limit(10)
-      .execute();
+    const client = (adapter as any).client;
+    const originalFind = client.find.bind(client);
+    const findWarnings: string[] = [];
+    const findSpy = jest
+      .spyOn(client, "find")
+      .mockImplementation(async (query: any) => {
+        const response = await originalFind(query);
+        if (response?.warning) findWarnings.push(String(response.warning));
+        return response;
+      });
 
-    expect(due.length).toBeGreaterThan(0);
-    expect(due[0].eventId).toBe("event2");
+    try {
+      const due = await repo
+        .select()
+        .where(
+          repo
+            .attr("status")
+            .in([WebhookStatus.PENDING, WebhookStatus.FAILED])
+            .and(repo.attr("nextAttemptAt").lte(now))
+        )
+        .orderBy("nextAttemptAt", OrderDirection.ASC)
+        .limit(10)
+        .execute();
+
+      expect(due.length).toBeGreaterThan(0);
+      expect(due[0].eventId).toBe("event2");
+
+      const byEvent = await repo
+        .select()
+        .where(repo.attr("eventId").eq("event1"))
+        .orderBy("createdAt", OrderDirection.ASC)
+        .thenBy("id", OrderDirection.ASC)
+        .limit(10)
+        .execute();
+      expect(byEvent.length).toBeGreaterThan(0);
+      expect(byEvent[0].eventId).toBe("event1");
+
+      expect(findWarnings).toEqual([]);
+    } finally {
+      findSpy.mockRestore();
+    }
   }, 15000);
 });

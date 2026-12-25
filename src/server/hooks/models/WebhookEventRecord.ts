@@ -19,18 +19,37 @@ import {
 } from "@decaf-ts/decorator-validation";
 import { WebhookStatus } from "../constants";
 
+/**
+ * @description Webhook event persistence model
+ * @summary Stores a single model change event that can fan out to multiple subscriptions. Index declarations include a self-index on `id` for fallback id lookups and a `topic` index composed with `["createdAt", "id"]` (`[topic, createdAt, id]`), starting the composition after `topic` so the generated fields are not duplicated.
+ * @class WebhookEventRecord
+ * @extends Model
+ * @example
+ * const event = new WebhookEventRecord({
+ *   id: "event-1",
+ *   topic: "product.created",
+ *   model: "Product",
+ *   action: "created",
+ *   entityId: "product-1",
+ *   payload: JSON.stringify({ id: "product-1" }),
+ *   status: WebhookStatus.PENDING,
+ *   deliveriesTotal: 0,
+ *   nextAttemptAt: new Date(),
+ * });
+ */
 @table("webhook_events")
 @model()
 export class WebhookEventRecord extends Model {
   @pk()
   @uuid()
+  @index()
   @description("the subscription id")
   id!: string;
 
   @column()
   @required()
   @index([OrderDirection.ASC, OrderDirection.DSC])
-  @index([OrderDirection.ASC, OrderDirection.DSC], ["topic", "createdAt", "id"])
+  @index([OrderDirection.ASC, OrderDirection.DSC], ["createdAt", "id"])
   @description("subscription topic eg <model>.create, <model>.*, etc")
   topic!: string;
 

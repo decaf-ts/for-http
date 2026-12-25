@@ -454,6 +454,8 @@ Model Change (create/update/delete)
 
 Three persistence models store the webhook state. All use UUID primary keys and are decorated with standard decaf-ts column/index/table decorators.
 
+Index declarations are tuned for the engine's queries: `WebhookDelivery.eventId` and `topic` each pair their own field with `["createdAt", "id"]`, `WebhookDelivery.status` composes with `["nextAttemptAt"]`, and `id` self-indexes cover fallback id lookups on `WebhookDelivery` and `WebhookEventRecord`. `WebhookSubscription.active` pairs with `["createdAt", "id"]` and `WebhookEventRecord.topic` pairs with `["createdAt", "id"]`. Compositions start after the indexed field so generated index fields are never duplicated; `generateIndexes` rejects duplicate generated fields with `IndexError`. At query time the CouchDB index planner applies its CouchDB-validity filter: the due-delivery query's `status $in [...]` is not strict equality before `orderBy("nextAttemptAt")`, so the planner selects the `nextAttemptAt` self-index instead of `[status, nextAttemptAt]`; an event-topic query sorted only by `createdAt` selects the `createdAt` self-index, while adding `id` as a trailing sort selects `[topic, createdAt, id]`.
+
 #### WebhookSubscription (`webhook_subscriptions` table)
 
 Represents an external endpoint subscribed to one or more topics.
@@ -597,8 +599,10 @@ const ctx = new Context().accumulate({
 
 const deliveryService = new WebhookDeliveryService<NanoAdapter>();
 
-// boot() initializes the persistence client, registers transformers, runs the optional
-// callback, and auto-starts when config.autoStart is true.
+// boot() registers the webhook models with the adapter (applying the alias and calling
+// adapter.registerModel before client.initialize), runs the optional callback, and
+// auto-starts when config.autoStart is true. Adapters with an index lifecycle therefore
+// create the webhook indexes during initialization without a manual callback.
 await deliveryService.boot({
   adapter: NanoAdapter,           // Adapter constructor or instance
   config: { ... },                // Adapter configuration (when passing a constructor)
@@ -612,12 +616,8 @@ await deliveryService.boot({
   pollIntervalMs: 100,            // Poll interval in ms
   gracefulShutdownMsTimeout: 30_000, // Max wait for in-flight deliveries on shutdown
   allowWildcard: true,            // Add `model.*` topics to the observed list
-  callback: async (adapter) => {  // Optional post-init callback
-    await adapter["index"](
-      WebhookEventRecord,
-      WebhookSubscription,
-      WebhookDelivery
-    );
+  callback: async (adapter) => {  // Optional post-init hook for custom adapter setup
+    console.log("webhook delivery ready", adapter.alias);
   },
 }, ctx);
 

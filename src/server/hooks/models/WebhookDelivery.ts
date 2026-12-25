@@ -19,18 +19,38 @@ import {
 } from "@decaf-ts/decorator-validation";
 import { WebhookStatus } from "../constants";
 
+/**
+ * @description Webhook delivery persistence model
+ * @summary Stores one delivery attempt per `(event, subscription)` pair. Index declarations support due-delivery polling and fallback id lookups: `id` has a self-index; `eventId` and `topic` each pair their own field with `["createdAt", "id"]` (`[eventId, createdAt, id]`, `[topic, createdAt, id]`); and `status` pairs with `["nextAttemptAt"]` (`[status, nextAttemptAt]`) to serve due-delivery queries. Compositions start after the indexed field so generated index fields are not duplicated.
+ * @class WebhookDelivery
+ * @extends Model
+ * @example
+ * const delivery = new WebhookDelivery({
+ *   id: "delivery-1",
+ *   eventId: "event-1",
+ *   subscriptionId: "subscription-1",
+ *   topic: "product.created",
+ *   targetUrl: "https://example.com/webhooks",
+ *   secret: "webhook-secret",
+ *   attempts: 0,
+ *   maxAttempts: 12,
+ *   nextAttemptAt: new Date(),
+ *   status: WebhookStatus.PENDING,
+ * });
+ */
 @table("webhook_deliveries")
 @model()
 export class WebhookDelivery extends Model {
   @pk()
   @uuid()
+  @index()
   @description("the delivery id")
   id!: string;
 
   @column()
   @required()
   @index([OrderDirection.ASC, OrderDirection.DSC])
-  @index([OrderDirection.ASC, OrderDirection.DSC], ["eventId", "createdAt", "id"])
+  @index([OrderDirection.ASC, OrderDirection.DSC], ["createdAt", "id"])
   @description("the event id")
   eventId!: string;
 
@@ -43,7 +63,7 @@ export class WebhookDelivery extends Model {
   @column()
   @required()
   @index([OrderDirection.ASC, OrderDirection.DSC])
-  @index([OrderDirection.ASC, OrderDirection.DSC], ["topic", "createdAt", "id"])
+  @index([OrderDirection.ASC, OrderDirection.DSC], ["createdAt", "id"])
   @description("subscription topic eg <model>.create, <model>.*, etc")
   topic!: string;
 
@@ -71,8 +91,6 @@ export class WebhookDelivery extends Model {
   @required()
   @date()
   @index([OrderDirection.ASC, OrderDirection.DSC])
-  @index([OrderDirection.ASC, OrderDirection.DSC], ["createdAt"])
-  @index([OrderDirection.ASC, OrderDirection.DSC], ["status", "nextAttemptAt"])
   @description("date of next delivery attempt")
   nextAttemptAt!: Date;
 
@@ -101,6 +119,7 @@ export class WebhookDelivery extends Model {
   @required()
   @option(WebhookStatus)
   @index([OrderDirection.ASC, OrderDirection.DSC])
+  @index([OrderDirection.ASC, OrderDirection.DSC], ["nextAttemptAt"])
   @description("Status of delivery")
   status!: WebhookStatus;
 

@@ -13,14 +13,13 @@ import {
   PersistenceKeys,
   PreparedStatementKeys,
   Repo,
-  Repository,
-  Service,
   UnsupportedError,
 } from "@decaf-ts/core";
 import { ServerControllerBuilder } from "./ControllerBuilder";
 import { ServerMethodBuilder } from "./RouteBuilder";
 import { ServerRoute } from "./models";
 import type { GroupingQueryFlags } from "./types";
+import { resolvePersistence } from "./helpers";
 
 type PersistenceLike<T extends Model<boolean>> =
   Repo<T> | ModelService<T> | Record<string, any>;
@@ -52,20 +51,6 @@ function allowsRawStatements(persistence: any): boolean {
   }
 
   return true;
-}
-
-function getPersistenceFallback<T extends Model<boolean>>(
-  ModelConstr: ModelConstructor<T>
-): Repo<T> | ModelService<T> {
-  try {
-    return Service.get<ModelService<T>>(ModelConstr);
-  } catch {
-    try {
-      return ModelService.getService(ModelConstr) as ModelService<T>;
-    } catch {
-      return Repository.forModel(ModelConstr) as Repo<T>;
-    }
-  }
 }
 
 /**
@@ -123,7 +108,7 @@ function resolvePersistenceTarget<T extends Model<boolean>>(
   }
 
   if (fallback) return fallback;
-  return getPersistenceFallback(ModelConstr);
+  return resolvePersistence(ModelConstr);
 }
 
 function invokeDirectPersistenceMethod(

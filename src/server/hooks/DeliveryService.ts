@@ -631,6 +631,45 @@ export class WebhookDeliveryService<
     log.verbose(`Observer events feed stopped`);
   }
 
+  /**
+   * @description Initializes the webhook delivery service and its persistence adapter
+   * @summary Accepts a `DeliveryServiceConfig` as the first argument and an optional trailing `Context`, resolves the observed models, flavours, and topics, then creates the configured adapter (or uses the supplied instance) and registers `WebhookDelivery`, `WebhookEventRecord`, and `WebhookSubscription` with it. Registration applies the adapter's alias when it differs from its flavour (falling back to the adapter flavour, alias, or `HookKey`) and calls `adapter.registerModel(model)` before `client.initialize(ctx)`, so adapters with a model-registration index lifecycle include the webhook indexes in initialization. After the client initializes, an optional `callback` still runs for backward compatibility, and `start()` runs when `autoStart` is enabled.
+   * @param {...MaybeContextualArg<any>} args - The delivery service config followed by an optional context
+   * @returns {Promise<{config: DeliveryServiceConfig<A>, client: A}>} The resolved config and initialized adapter client
+   * @throws {InternalError} When no config is supplied, the callback fails, or auto-start fails
+   * @mermaid
+   * %%{init: {"theme":"base","themeVariables":{"actorBkg":"#eef4ff","actorBorder":"#a9c4f5","actorTextColor":"#1f2937","activationBkgColor":"#eef4ff","activationBorderColor":"#a9c4f5","signalColor":"#1f2937","signalTextColor":"#1f2937"}}}%%
+   * sequenceDiagram
+   *   autonumber
+   *   participant Caller
+   *   participant Service as WebhookDeliveryService
+   *   participant Adapter as adapter
+   *
+   *   Caller->>Service: initialize(config, context?)
+   *   activate Service
+   *   Service->>Service: resolve models, flavours, topics
+   *   alt adapter is constructor
+   *     Service->>Service: new adapter(config, HookKey)
+   *   else adapter instance supplied
+   *     Service->>Service: reuse adapter
+   *   end
+   *   Service->>Adapter: uses(flavour); registerModel(webhook models)
+   *   activate Adapter
+   *   Adapter-->>Service: models tracked for indexing
+   *   deactivate Adapter
+   *   Service->>Adapter: client.initialize(ctx)
+   *   activate Adapter
+   *   Adapter-->>Service: initialized with webhook indexes settled
+   *   deactivate Adapter
+   *   opt callback configured
+   *     Service->>Service: await callback(client, ctx)
+   *   end
+   *   opt autoStart enabled
+   *     Service->>Service: start(ctx)
+   *   end
+   *   Service-->>Caller: { client, config }
+   *   deactivate Service
+   */
   async initialize(
     ...args: MaybeContextualArg<any>
   ): Promise<{ config: DeliveryServiceConfig<A>; client: A }> {
@@ -650,17 +689,33 @@ export class WebhookDeliveryService<
         ? cfg.topics
         : models.map((m) => Model.hooks(m, !!cfg.allowWildcard)).flat();
     let client: A, clientConf: ConfigOf<A>;
+    /**
+     * @description Registers the webhook persistence models with the target adapter
+     * @summary Applies the adapter alias as the flavour when it differs from the adapter flavour (falling back to flavour, alias, or the supplied fallback) and invokes the adapter's optional `registerModel` hook for each webhook model so index-capable adapters queue their indexes before initialization.
+     * @param {A} adapter - The webhook adapter or adapter instance receiving the models
+     * @param {string} fallback - Flavour used when the adapter exposes neither an alias nor a flavour
+     * @returns {void}
+     */
+    const registerWebhookModels = (adapter: A, fallback: string) => {
+      const candidate = adapter as any;
+      const registrationFlavour =
+        candidate?.alias && candidate.alias !== candidate?.flavour
+          ? candidate.alias
+          : candidate?.flavour || candidate?.alias || fallback;
+      [WebhookDelivery, WebhookEventRecord, WebhookSubscription].forEach(
+        (model) => {
+          uses(registrationFlavour)(model);
+          candidate?.registerModel?.(model);
+        }
+      );
+    };
     if (typeof cfg.adapter === "function") {
       client = new cfg.adapter(cfg.config, HookKey);
-      uses(HookKey)(WebhookDelivery);
-      uses(HookKey)(WebhookEventRecord);
-      uses(HookKey)(WebhookSubscription);
+      registerWebhookModels(client, HookKey);
       clientConf = cfg.config as ConfigOf<A>;
     } else {
       client = cfg.adapter as A;
-      uses(client.alias)(WebhookDelivery);
-      uses(client.alias)(WebhookEventRecord);
-      uses(client.alias)(WebhookSubscription);
+      registerWebhookModels(client, HookKey);
       clientConf = cfg.config || client.config;
     }
 

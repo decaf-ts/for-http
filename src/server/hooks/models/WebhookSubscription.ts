@@ -16,6 +16,20 @@ import {
   required,
 } from "@decaf-ts/decorator-validation";
 
+/**
+ * @description Webhook subscription persistence model
+ * @summary Stores an external endpoint subscribed to one or more webhook topics. Index declarations include an individual `topic` index and an `active` index composed with `["createdAt", "id"]` (`[active, createdAt, id]`), starting the composition after `active` so the generated fields are not duplicated.
+ * @class WebhookSubscription
+ * @extends Model
+ * @example
+ * const subscription = new WebhookSubscription({
+ *   id: "subscription-1",
+ *   topic: "product.created",
+ *   url: "https://example.com/webhooks",
+ *   secret: "webhook-secret",
+ *   active: true,
+ * });
+ */
 @table("webhook_subscriptions")
 @model()
 export class WebhookSubscription extends Model {
@@ -43,7 +57,7 @@ export class WebhookSubscription extends Model {
   // execution
   @column()
   @required()
-  @index([OrderDirection.ASC, OrderDirection.DSC], ["active", "createdAt", "id"])
+  @index([OrderDirection.ASC, OrderDirection.DSC], ["createdAt", "id"])
   @description("control the status of the subscription")
   active!: boolean;
 

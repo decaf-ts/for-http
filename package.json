@@ -76,6 +76,9 @@
     "test:integration": "jest --testPathPatterns=\"/tests/(integration)\" --passWithNoTests --detectOpenHandles",
     "test:all": "jest --testPathPatterns=\"/tests\" --passWithNoTests --detectOpenHandles",
     "test:circular": "dpdm -T --no-warning --no-tree ./src/index.ts",
+    "bench:adapter": "node bench/run-adapter-bench.mjs",
+    "bench:adapter:check": "node bench/run-adapter-bench.mjs --check",
+    "bench:adapter:update": "node bench/run-adapter-bench.mjs --update",
     "coverage": "rimraf ./workdocs/reports/data/*.json && npm run test:all -- --coverage --config=./workdocs/reports/jest.coverage.config.cjs",
     "lint": "eslint .",
     "lint-fix": "eslint --fix .",
@@ -153,7 +156,9 @@
     "./lib/esm/overrides/index.js",
     "./lib/esm/overrides/overrides.js",
     "./lib/cjs/overrides/index.cjs",
-    "./lib/cjs/overrides/overrides.cjs"
+    "./lib/cjs/overrides/overrides.cjs",
+    "./lib/esm/server/overrides.js",
+    "./lib/cjs/server/overrides.cjs"
   ],
   "overrides": {
     "@decaf-ts/core": "$@decaf-ts/core",
