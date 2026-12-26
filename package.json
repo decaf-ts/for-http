@@ -153,12 +153,10 @@
   "sideEffects": [
     "./lib/esm/index.js",
     "./lib/cjs/index.cjs",
-    "./lib/esm/overrides/index.js",
-    "./lib/esm/overrides/overrides.js",
-    "./lib/cjs/overrides/index.cjs",
-    "./lib/cjs/overrides/overrides.cjs",
-    "./lib/esm/server/overrides.js",
-    "./lib/cjs/server/overrides.cjs"
+    "./lib/esm/adapter.js",
+    "./lib/cjs/adapter.cjs",
+    "./lib/esm/axios/index.js",
+    "./lib/cjs/axios/index.cjs"
   ],
   "overrides": {
     "@decaf-ts/core": "$@decaf-ts/core",

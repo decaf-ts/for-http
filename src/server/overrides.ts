@@ -1,5 +1,5 @@
-import { Constructor, Metadata } from "@decaf-ts/decoration";
-import { Adapter, Context, ContextOf } from "@decaf-ts/core";
+import type { Constructor } from "@decaf-ts/decoration";
+import type { Adapter, Context, ContextOf } from "@decaf-ts/core";
 import type { RequestToContextTransformer } from "./transformers/context";
 
 declare module "@decaf-ts/core" {
@@ -50,71 +50,4 @@ declare module "@decaf-ts/core" {
   }
 }
 
-/**
- * @description Implementation of the `Adapter.transformerFor` augmentation.
- * @summary Resolves the `RequestToContextTransformer` registered for an adapter
- * flavour by reading the flavour-keyed `transformers` bucket of the Decaf
- * `Metadata` registry, the same bucket written by
- * `requestToContextTransformer` in `@decaf-ts/for-http/server`. Bound to
- * `Adapter` so it can be called as `Adapter.transformerFor(...)`. This module
- * is the single owner of the override; `@decaf-ts/for-nest` and
- * `@decaf-ts/for-express` no longer install duplicate assignments.
- * @template A The adapter type whose request context type is derived via `ContextOf`.
- * @param {A | string} adapter - The adapter instance, or its flavour alias string.
- * @returns {Constructor<RequestToContextTransformer<ContextOf<A>>> | RequestToContextTransformer<ContextOf<A>>} The transformer constructor (or instance) registered for the flavour.
- * @function Adapter.transformerFor
- * @memberOf module:for-http
- */
-(Adapter as any).transformerFor = function toContextFlags<
-  A extends Adapter<any, any, any, any>,
->(
-  adapter: A | string
-):
-  | Constructor<RequestToContextTransformer<ContextOf<A>>>
-  | RequestToContextTransformer<ContextOf<A>> {
-  const alias =
-    typeof adapter === "string" ? adapter : (adapter.alias as string);
-  return Metadata["innerGet"](Symbol.for("transformers"), alias);
-}.bind(Adapter);
-
-/**
- * @description Implementation of the `Adapter.flavoursToTransform` augmentation.
- * @summary Lists the adapter flavours that have a request-to-context
- * transformer registered by reading the flavour keys of the `transformers`
- * bucket in the Decaf `Metadata` registry, bound to `Adapter`. Owned by
- * `@decaf-ts/for-http/server` and shared by the Nest and Express integrations.
- * @returns {string[] | undefined} The registered flavour aliases, or `undefined` when no transformer has been registered.
- * @function Adapter.flavoursToTransform
- * @memberOf module:for-http
- */
-(Adapter as any).flavoursToTransform = function requestTransformers():
-  | string[]
-  | undefined {
-  const meta = Metadata["innerGet"](Symbol.for("transformers"));
-  if (!meta) return undefined;
-  return Object.keys(meta);
-}.bind(Adapter);
-
-/**
- * @description Defensive `Context.prototype.toResponse` override.
- * @summary When the context has pending tasks (from `Context.pending()`), stamps
- * them as JSON onto the `x-pending-task` response header and returns the
- * response unchanged. Unlike the former platform-specific overrides, it checks
- * that the response exposes a `header` function before writing. Owned by
- * `@decaf-ts/for-http/server`; the Express request context retains its own
- * `DecafRequestContext.toResponse` override.
- * @template RES The response type.
- * @param {RES} res - The response object to decorate.
- * @returns {RES} The same response, carrying an `x-pending-task` header when pending tasks exist.
- * @function Context.prototype.toResponse
- * @memberOf module:for-http
- */
-(Context as any).prototype.toResponse = function toResponse<RES = any>(
-  this: Context,
-  res: RES
-): RES {
-  const pending = this.pending();
-  if (pending && res && typeof (res as any).header === "function")
-    (res as any).header("x-pending-task", JSON.stringify(pending));
-  return res;
-};
+export {};

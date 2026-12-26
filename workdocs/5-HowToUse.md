@@ -4,6 +4,47 @@ Below are concise, non-repeating examples demonstrating how to use each public e
 
 Note: Examples assume your models are decorated with decaf-ts metadata (e.g., table names and primary keys) through @decaf-ts/decorator-validation and @decaf-ts/db-decorators. For brevity, model decoration details are omitted.
 
+## Runtime installation and introspection
+
+`@decaf-ts/for-http/server` is side-effect free on import. The package exposes
+an idempotent install facade (re-exported from the root and `/server`) plus
+explicit registration helpers and free introspection functions:
+
+```ts
+import {
+  installForHttp,
+  uninstallForHttp,
+  registerHttpLogParams,
+  registerRamTransformer,
+  registerRequestToContextTransformer,
+  requestToContextTransformer,
+} from "@decaf-ts/for-http/server";
+import {
+  transformerFor,
+  flavoursToTransform,
+  toResponse,
+  contextToResponse,
+  modelHooks,
+} from "@decaf-ts/for-http/server";
+
+installForHttp(); // registers version, log params, RAM transformer, Model.hooks, Adapter/Context extensions
+const hooks = modelHooks(User);
+const transformer = transformerFor(adapter);
+// toResponse(ctx, res) augments and returns the transport response object
+const response = toResponse(context, res);
+
+uninstallForHttp();
+```
+
+`installForHttp()` registers the extension pack and the package version,
+calls `registerHttpLogParams()` and `registerRamTransformer()`, and exposes
+`Model.hooks`, `Adapter.transformerFor`/`Adapter.flavoursToTransform`, and
+`Context.prototype.toResponse`. `@hook` and `requestToContextTransformer(...)`
+call `installForHttp()` automatically. Call it once at bootstrap (or call the
+specific registration helpers) when you need `Model.hooks` or the server
+transformations before any decorator runs. `package.json#sideEffects` retains
+the intentional client barrel/adapter/Axios entries only.
+
 ## Types: HttpConfig and HttpFlags
 
 Description: Define the connection configuration, event options, and per-request headers.
@@ -994,6 +1035,7 @@ const adapter = new AxiosHttpAdapter({
 - **Why does signature verification return 401?** The middleware verifies the HMAC-SHA256 of the raw request body (`rawBody` Buffer/string is preferred; fallback is `JSON.stringify(req.body)`) and looks up the subscription by request URL. Header missing/malformed returns 400; unknown subscription or mismatched signature returns 401.
 - **`for-nest` webhooks import fails?** Import `DecafWebhookModule` from `@decaf-ts/for-nest/webhooks`; the package root does not re-export it.
 - **Custom adapter has no `getClient`?** `Adapter` declares `protected abstract getClient(): CONN`; implement it and `toRequest(...)`/`request(...)` on your `HttpAdapter` subclass. The base handles CRUD/bulk/URL building.
+- **Why is `Model.hooks` / `Context.prototype.toResponse` undefined after importing `/server`?** `@decaf-ts/for-http/server` no longer patches classes on import. Call `installForHttp()` (or `installForNest()`/`installForExpress()`, which call it), or use the free `modelHooks(...)` / `toResponse(...)` / `contextToResponse(...)` functions. If you only need request logging or RAM context mapping, call `registerHttpLogParams()` / `registerRamTransformer()` directly.
 
 ## Coding Principles
 

@@ -33,6 +33,7 @@ import {
 import { Lock } from "@decaf-ts/transactional-decorators";
 import { getWebhookFilter, WebhookObserver } from "./observers";
 import { DeliveryServiceConfig } from "./types";
+import { modelHooks } from "./introspection";
 import { WebhookPublisherService } from "./PublisherService";
 import { HttpAdapter } from "../../adapter";
 import { WebhookSubscription } from "./models/index";
@@ -687,7 +688,7 @@ export class WebhookDeliveryService<
     const topics =
       cfg.topics && cfg.topics.length
         ? cfg.topics
-        : models.map((m) => Model.hooks(m, !!cfg.allowWildcard)).flat();
+        : models.map((m) => modelHooks(m, !!cfg.allowWildcard)).flat();
     let client: A, clientConf: ConfigOf<A>;
     /**
      * @description Registers the webhook persistence models with the target adapter

@@ -1,4 +1,6 @@
 export * from "./overrides";
+export * from "./introspection";
+export * from "./extensions";
 export * from "./controllers";
 export * from "./transformers";
 export * from "./constants";
@@ -8,5 +10,4 @@ export * from "./logging";
 export * from "./auth";
 export * from "./gates";
 
-import "./logging/params";
 export * from "../errors";

@@ -2,7 +2,7 @@ import { it } from "@decaf-ts/for-testing";
 /* eslint-disable @typescript-eslint/no-unused-vars */
 
 import "@decaf-ts/core";
-import { Repository } from "@decaf-ts/core";
+import { Repository, tableName } from "@decaf-ts/core";
 import { AxiosHttpAdapter } from "../../src/axios";
 import { Axios } from "axios";
 import { HttpAdapter } from "../../src";
@@ -43,7 +43,7 @@ describe("Rest Service", () => {
     age: 18,
   });
 
-  const table = toKebabCase(Model.tableName(TestModel));
+  const table = toKebabCase(tableName(TestModel));
 
   it("finds the right repository", () => {
     repo = Repository.forModel(TestModel);

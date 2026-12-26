@@ -8,7 +8,11 @@ import { Model, ModelArg, model } from "@decaf-ts/decorator-validation";
 import { prop } from "@decaf-ts/decoration";
 import { Logging, toKebabCase } from "@decaf-ts/logging";
 import { DecafHeaders } from "../../src/constants";
-import { OrderDirection, PersistenceKeys } from "@decaf-ts/core";
+import {
+  OrderDirection,
+  PersistenceKeys,
+  tableName,
+} from "@decaf-ts/core";
 
 @model()
 class Dummy extends Model {
@@ -56,7 +60,7 @@ describe("RestService integration", () => {
     expect(mock).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "POST",
-        url: expect.stringContaining(`/${toKebabCase(Model.tableName(Dummy))}`),
+        url: expect.stringContaining(`/${toKebabCase(tableName(Dummy))}`),
         data: expect.stringContaining(`"id":"1"`),
       })
     );
@@ -68,7 +72,7 @@ describe("RestService integration", () => {
       expect.objectContaining({
         method: "GET",
         url: expect.stringContaining(
-          `/${toKebabCase(Model.tableName(Dummy))}/2`
+          `/${toKebabCase(tableName(Dummy))}/2`
         ),
       })
     );
@@ -79,7 +83,7 @@ describe("RestService integration", () => {
     expect(mock).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "PUT",
-        url: expect.stringContaining(`/${toKebabCase(Model.tableName(Dummy))}`),
+        url: expect.stringContaining(`/${toKebabCase(tableName(Dummy))}`),
         data: expect.anything(),
       })
     );
@@ -91,7 +95,7 @@ describe("RestService integration", () => {
       expect.objectContaining({
         method: "DELETE",
         url: expect.stringContaining(
-          `/${toKebabCase(Model.tableName(Dummy))}/4`
+          `/${toKebabCase(tableName(Dummy))}/4`
         ),
       })
     );
@@ -105,7 +109,7 @@ describe("RestService integration", () => {
       expect.objectContaining({
         method: "POST",
         url: expect.stringContaining(
-          `/${toKebabCase(Model.tableName(Dummy))}/bulk`
+          `/${toKebabCase(tableName(Dummy))}/bulk`
         ),
         data: expect.anything(),
       })
@@ -122,7 +126,7 @@ describe("RestService integration", () => {
       expect.objectContaining({
         method: "GET",
         url: expect.stringContaining(
-          enc(`/${toKebabCase(Model.tableName(Dummy))}/bulk?ids=2&ids=4`)
+          enc(`/${toKebabCase(tableName(Dummy))}/bulk?ids=2&ids=4`)
         ),
       })
     );
@@ -140,7 +144,7 @@ describe("RestService integration", () => {
       expect.objectContaining({
         method: "PUT",
         url: expect.stringContaining(
-          `/${toKebabCase(Model.tableName(Dummy))}/bulk`
+          `/${toKebabCase(tableName(Dummy))}/bulk`
         ),
         data: expect.anything(),
       })
@@ -153,7 +157,7 @@ describe("RestService integration", () => {
       expect.objectContaining({
         method: "DELETE",
         url: expect.stringContaining(
-          enc(`/${toKebabCase(Model.tableName(Dummy))}/bulk?ids=4&ids=6`)
+          enc(`/${toKebabCase(tableName(Dummy))}/bulk?ids=4&ids=6`)
         ),
       })
     );
@@ -194,7 +198,7 @@ describe("RestService integration", () => {
         }),
         method: "GET",
         url: expect.stringContaining(
-          `/${toKebabCase(Model.tableName(Dummy))}/${PersistenceKeys.STATEMENT}/paginateBy/name?direction=asc&limit=10&offset=1`
+          `/${toKebabCase(tableName(Dummy))}/${PersistenceKeys.STATEMENT}/paginateBy/name?direction=asc&limit=10&offset=1`
         ),
       })
     );

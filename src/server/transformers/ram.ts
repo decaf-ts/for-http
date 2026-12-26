@@ -1,6 +1,6 @@
 import {
   RequestToContextTransformer,
-  requestToContextTransformer,
+  registerRequestToContextTransformer,
 } from "./context";
 
 /**
@@ -22,5 +22,18 @@ export class RamTransformer implements RequestToContextTransformer<any> {
   }
 }
 
-// @requestToContextTransformer("ram")
-requestToContextTransformer("ram")(RamTransformer);
+
+let registered = false;
+
+/**
+ * @description Registers the built-in RAM request-to-context transformer
+ * @summary Binds the `ram` flavour to {@link RamTransformer} in the transformer metadata registry. Safe to call repeatedly.
+ * @returns {void}
+ * @function registerRamTransformer
+ * @memberOf module:for-http/server
+ */
+export function registerRamTransformer(): void {
+  if (registered) return;
+  registerRequestToContextTransformer("ram", RamTransformer);
+  registered = true;
+}

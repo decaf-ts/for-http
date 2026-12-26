@@ -18,6 +18,7 @@ import {
   Statement,
   UnsupportedError,
   Observer,
+  tableName as modelTableName,
 } from "@decaf-ts/core";
 import {
   BaseError,
@@ -312,7 +313,7 @@ export abstract class HttpAdapter<
   }
 
   protected toTableName<M extends Model>(t: string | Constructor<M>) {
-    return typeof t === "string" ? t : toKebabCase(Model.tableName(t));
+    return typeof t === "string" ? t : toKebabCase(modelTableName(t));
   }
 
   protected toHeaders(ctx: C) {
