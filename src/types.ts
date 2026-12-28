@@ -16,6 +16,8 @@ export type ResponseParser = <
  * @property {boolean} [idInUrl=false] - Creates POST to the collection (`POST /<table>`, REST default). When true they include the pk (and composed pk parts) in the URL (`POST /<table>/<pk...>`); the server must use the same option (`ModelControllerFactoryConfig.idInUrl`). Updates always use `PUT /<table>/<pk...>`.
  * @property {Function} [eventHeaderResolver] - Resolves the headers sent on the SSE stream and on the subscribe/unsubscribe calls (called on every (re)connection; non-string values are dropped)
  * @property {EventsReconnectConfig} [eventsReconnect] - Back-off applied when the SSE stream fails or ends
+ * @property {('sse'|'websocket')} [eventsTransport='sse'] - Carrier used by the event dispatcher. `websocket` derives ws/wss from the configured URL and authorizes every connection attempt through the authenticated `subscribe` POST (single-use grant offered in `Sec-WebSocket-Protocol`)
+ * @property {Function} [onEventsLost] - Called when an established WebSocket stream closes without the dispatcher closing it (the close code is reported as the error when abnormal); not called for SSE, which reconnects silently
  * @memberOf module:for-http
  */
 export type HttpConfig = {
@@ -30,6 +32,8 @@ export type HttpConfig = {
     | Promise<Record<string, string>>
     | Record<string, string>;
   eventsReconnect?: EventsReconnectConfig;
+  eventsTransport?: "sse" | "websocket";
+  onEventsLost?: (error?: unknown) => void;
   idInUrl?: boolean;
 };
 
