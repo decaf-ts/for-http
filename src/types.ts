@@ -31,6 +31,17 @@ export type HttpConfig = {
     | Record<string, string>;
   eventsReconnect?: EventsReconnectConfig;
   idInUrl?: boolean;
+  /**
+   * Resolves auth headers sent on every request (called per request, so
+   * refreshed tokens are used). Bound to the adapter (`this`).
+   */
+  authHeaderResolver?: () =>
+    | Promise<Record<string, string>>
+    | Record<string, string>;
+  /**
+   * Rewrites the final URL of every request. Bound to the adapter (`this`).
+   */
+  urlTransformer?: (url: string) => string;
 };
 
 /**

@@ -174,16 +174,52 @@ export class AxiosHttpAdapter extends HttpAdapter<
       // do nothing
     }
 
+    const auth = await this.getAuthHeaders();
     const response = await this.client.request(
       Object.assign({}, details, overrides, {
+        url:
+          typeof details.url === "string"
+            ? this.urlTransformer(details.url)
+            : details.url,
         headers: Object.assign(
           {},
           details.headers || {},
+          auth,
           (overrides as AxiosRequestConfig).headers || {}
         ),
       })
     );
     return response as V;
+  }
+
+  /**
+   * @description Resolves auth headers added to every request
+   * @summary Calls `config.authHeaderResolver` (bound to the adapter) on each
+   * request, so refreshed tokens are picked up. Merged between the request's own
+   * headers and the context headers (context wins). Non-string values are dropped.
+   * @return {Promise<Record<string, string>>} The headers to send
+   */
+  protected async getAuthHeaders(): Promise<Record<string, string>> {
+    const resolver = this.config.authHeaderResolver;
+    if (typeof resolver !== "function") return {};
+    const headers = await Promise.resolve(resolver.call(this));
+    return Object.fromEntries(
+      Object.entries(headers || {}).filter(
+        ([, value]) => typeof value === "string"
+      )
+    ) as Record<string, string>;
+  }
+
+  /**
+   * @description Rewrites the final request URL
+   * @summary Applies `config.urlTransformer` (bound to the adapter) when set,
+   * otherwise returns the URL unchanged.
+   * @param {string} url - The URL about to be requested
+   * @return {string} The URL to request
+   */
+  protected urlTransformer(url: string): string {
+    const fn = this.config.urlTransformer;
+    return typeof fn === "function" ? fn.call(this, url) : url;
   }
 
   override parseResponse<M extends Model>(

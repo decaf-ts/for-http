@@ -47,6 +47,33 @@ describe("Axios adapter", function () {
     name: "name",
   };
 
+  it("applies authHeaderResolver and urlTransformer config in request", async function () {
+    const hooked = new AxiosHttpAdapter(
+      {
+        ...cfg,
+        authHeaderResolver: () => ({ authorization: "Bearer t" }),
+        urlTransformer: (url: string) => url.replace("/statement", ""),
+      },
+      `hooked-${Math.random()}`
+    );
+    const spy = jest
+      .spyOn(hooked.client as Axios, "request")
+      .mockImplementation(async () => ({ status: 200, body: {} }) as any);
+    await hooked.request({
+      url: "http://x/test/statement/find",
+      headers: { "x-own": "1" },
+    });
+    expect(spy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "http://x/test/find",
+        headers: expect.objectContaining({
+          authorization: "Bearer t",
+          "x-own": "1",
+        }),
+      })
+    );
+  });
+
   it("Properly invokes create", async function () {
     requestMock.mockImplementation(async (details: any) => ({
       status: 200,
