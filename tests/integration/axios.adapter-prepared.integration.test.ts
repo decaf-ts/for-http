@@ -7,7 +7,6 @@ import {
   PersistenceKeys,
   pk,
   Repository,
-  tableName,
 } from "@decaf-ts/core";
 import {
   model,
@@ -54,7 +53,7 @@ class TestModel extends Model {
   }
 }
 
-const table = toKebabCase(tableName(TestModel));
+const table = toKebabCase(Model.tableName(TestModel));
 
 const expectRequest = (rest: Record<string, any>) =>
   expect.objectContaining({

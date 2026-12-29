@@ -8,8 +8,6 @@ import {
   PreparedStatement,
   PreparedStatementKeys,
   Repository,
-  columnName as modelColumnName,
-  tableName as modelTableName,
 } from "@decaf-ts/core";
 import type {
   ContextOf,
@@ -96,7 +94,7 @@ export class RestRepository<
       await this.logCtx(args, PreparedStatementKeys.PAGE_BY, true)
     ).for(this.paginateBy);
     log.verbose(
-      `paginating ${modelTableName(this.class)} with page size ${limit}`
+      `paginating ${Model.tableName(this.class)} with page size ${limit}`
     );
 
     const params: DirectionLimitOffset = {
@@ -124,7 +122,7 @@ export class RestRepository<
       await this.logCtx(args, PreparedStatementKeys.LIST_BY, true)
     ).for(this.listBy);
     log.verbose(
-      `listing ${modelTableName(this.class)} by ${key as string} ${order}`
+      `listing ${Model.tableName(this.class)} by ${key as string} ${order}`
     );
     return (await this.statement(
       this.listBy.name,
@@ -143,7 +141,7 @@ export class RestRepository<
       await this.logCtx(args, PreparedStatementKeys.FIND_BY, true)
     ).for(this.findBy);
     log.verbose(
-      `finding ${modelTableName(this.class)} with ${key as string} ${value}`
+      `finding ${Model.tableName(this.class)} with ${key as string} ${value}`
     );
     return (await this.statement(
       this.findBy.name,
@@ -163,7 +161,7 @@ export class RestRepository<
       await this.logCtx(args, PreparedStatementKeys.FIND_ONE_BY, true)
     ).for(this.findOneBy);
     log.verbose(
-      `finding ${modelTableName(this.class)} with ${key as string} ${value}`
+      `finding ${Model.tableName(this.class)} with ${key as string} ${value}`
     );
     return (await this.statement(
       this.findOneBy.name,
@@ -184,7 +182,7 @@ export class RestRepository<
       await this.logCtx(args, PreparedStatementKeys.FIND, true)
     ).for(this.find);
     log.verbose(
-      `finding ${modelTableName(this.class)} by default query attributes`
+      `finding ${Model.tableName(this.class)} by default query attributes`
     );
     return (await this.statement(
       this.find.name,
@@ -208,7 +206,7 @@ export class RestRepository<
       await this.logCtx(args, PreparedStatementKeys.PAGE, true)
     ).for(this.page);
     log.verbose(
-      `paging ${modelTableName(this.class)} by default query attributes`
+      `paging ${Model.tableName(this.class)} by default query attributes`
     );
     return (await this.statement(
       this.page.name,
@@ -315,7 +313,7 @@ export class RestRepository<
     if (record instanceof this.class) return record;
 
     const pkAttr = Model.pk(this.class);
-    const pkKey = modelColumnName(this.class, pkAttr as keyof M);
+    const pkKey = Model.columnName(this.class, pkAttr as keyof M);
     const fallback = (pkAttr as string) ?? pkKey;
     const id = record[pkKey] ?? record[fallback];
 
@@ -357,7 +355,7 @@ export class RestRepository<
       await this.logCtx(args, PreparedStatementKeys.COUNT_OF, true)
     ).for(this.countOf);
     log.verbose(
-      `counting ${modelTableName(this.class)}${key ? ` by ${key as string}` : ""}`
+      `counting ${Model.tableName(this.class)}${key ? ` by ${key as string}` : ""}`
     );
     const stmtArgs: any[] = key ? [key, {}] : [{}];
     return (await this.statement(
@@ -375,7 +373,7 @@ export class RestRepository<
     const { log, ctxArgs } = (
       await this.logCtx(args, PreparedStatementKeys.MAX_OF, true)
     ).for(this.maxOf);
-    log.verbose(`finding max of ${key as string} in ${modelTableName(this.class)}`);
+    log.verbose(`finding max of ${key as string} in ${Model.tableName(this.class)}`);
     return (await this.statement(this.maxOf.name, key, {}, ...ctxArgs)) as any;
   }
 
@@ -387,7 +385,7 @@ export class RestRepository<
     const { log, ctxArgs } = (
       await this.logCtx(args, PreparedStatementKeys.MIN_OF, true)
     ).for(this.minOf);
-    log.verbose(`finding min of ${key as string} in ${modelTableName(this.class)}`);
+    log.verbose(`finding min of ${key as string} in ${Model.tableName(this.class)}`);
     return (await this.statement(this.minOf.name, key, {}, ...ctxArgs)) as any;
   }
 
@@ -399,7 +397,7 @@ export class RestRepository<
     const { log, ctxArgs } = (
       await this.logCtx(args, PreparedStatementKeys.AVG_OF, true)
     ).for(this.avgOf);
-    log.verbose(`calculating avg of ${key as string} in ${modelTableName(this.class)}`);
+    log.verbose(`calculating avg of ${key as string} in ${Model.tableName(this.class)}`);
     return (await this.statement(this.avgOf.name, key, {}, ...ctxArgs)) as any;
   }
 
@@ -411,7 +409,7 @@ export class RestRepository<
     const { log, ctxArgs } = (
       await this.logCtx(args, PreparedStatementKeys.SUM_OF, true)
     ).for(this.sumOf);
-    log.verbose(`calculating sum of ${key as string} in ${modelTableName(this.class)}`);
+    log.verbose(`calculating sum of ${key as string} in ${Model.tableName(this.class)}`);
     return (await this.statement(this.sumOf.name, key, {}, ...ctxArgs)) as any;
   }
 
@@ -424,7 +422,7 @@ export class RestRepository<
       await this.logCtx(args, PreparedStatementKeys.DISTINCT_OF, true)
     ).for(this.distinctOf);
     log.verbose(
-      `finding distinct values of ${key as string} in ${modelTableName(this.class)}`
+      `finding distinct values of ${key as string} in ${Model.tableName(this.class)}`
     );
     return (await this.statement(
       this.distinctOf.name,
@@ -442,7 +440,7 @@ export class RestRepository<
     const { log, ctxArgs } = (
       await this.logCtx(args, PreparedStatementKeys.GROUP_OF, true)
     ).for(this.groupOf);
-    log.verbose(`grouping ${modelTableName(this.class)} by ${key as string}`);
+    log.verbose(`grouping ${Model.tableName(this.class)} by ${key as string}`);
     return (await this.statement(
       this.groupOf.name,
       key,

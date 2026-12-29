@@ -4,46 +4,37 @@ Below are concise, non-repeating examples demonstrating how to use each public e
 
 Note: Examples assume your models are decorated with decaf-ts metadata (e.g., table names and primary keys) through @decaf-ts/decorator-validation and @decaf-ts/db-decorators. For brevity, model decoration details are omitted.
 
-## Runtime installation and introspection
+## Runtime statics and introspection
 
-`@decaf-ts/for-http/server` is side-effect free on import. The package exposes
-an idempotent install facade (re-exported from the root and `/server`) plus
-explicit registration helpers and free introspection functions:
+`@decaf-ts/for-http/server` applies its static import-time contract when
+imported: it assigns `Adapter.transformerFor`, `Adapter.flavoursToTransform`,
+and `Context.prototype.toResponse`, registers `RamTransformer` for the `ram`
+flavour, and registers the `ip`, `sessionId`, and `sessionType` HTTP log
+parameter renderers. `@decaf-ts/for-http/hooks` assigns `Model.hooks` at import
+time. No separate setup step is required; the root, server, hooks, transformer,
+logging, and gate entries are declared in `package.json#sideEffects`.
 
 ```ts
-import {
-  installForHttp,
-  uninstallForHttp,
-  registerHttpLogParams,
-  registerRamTransformer,
-  registerRequestToContextTransformer,
-  requestToContextTransformer,
-} from "@decaf-ts/for-http/server";
-import {
-  transformerFor,
-  flavoursToTransform,
-  toResponse,
-  contextToResponse,
-  modelHooks,
-} from "@decaf-ts/for-http/server";
+import { Model } from "@decaf-ts/decorator-validation";
+import { Adapter } from "@decaf-ts/core";
+import { requestToContextTransformer } from "@decaf-ts/for-http/server";
+import "@decaf-ts/for-http/server";
+import "@decaf-ts/for-http/hooks";
 
-installForHttp(); // registers version, log params, RAM transformer, Model.hooks, Adapter/Context extensions
-const hooks = modelHooks(User);
-const transformer = transformerFor(adapter);
-// toResponse(ctx, res) augments and returns the transport response object
-const response = toResponse(context, res);
+const hooks = Model.hooks(User);
+const transformer = Adapter.transformerFor(adapter);
+const flavours = Adapter.flavoursToTransform();
+// context.toResponse(res) augments and returns the transport response object
+const response = context.toResponse(res);
 
-uninstallForHttp();
+// Register a custom transformer for an adapter flavour at import time
+requestToContextTransformer("custom")(MyTransformer);
 ```
 
-`installForHttp()` registers the extension pack and the package version,
-calls `registerHttpLogParams()` and `registerRamTransformer()`, and exposes
-`Model.hooks`, `Adapter.transformerFor`/`Adapter.flavoursToTransform`, and
-`Context.prototype.toResponse`. `@hook` and `requestToContextTransformer(...)`
-call `installForHttp()` automatically. Call it once at bootstrap (or call the
-specific registration helpers) when you need `Model.hooks` or the server
-transformations before any decorator runs. `package.json#sideEffects` retains
-the intentional client barrel/adapter/Axios entries only.
+Importing the package root (`@decaf-ts/for-http`) loads `@decaf-ts/core`, so
+core static overrides are present, and registers the package version with
+`Metadata.registerLibrary`. The server primitives live under
+`@decaf-ts/for-http/server` and apply their own static overrides on import.
 
 ## Types: HttpConfig and HttpFlags
 
@@ -1035,7 +1026,7 @@ const adapter = new AxiosHttpAdapter({
 - **Why does signature verification return 401?** The middleware verifies the HMAC-SHA256 of the raw request body (`rawBody` Buffer/string is preferred; fallback is `JSON.stringify(req.body)`) and looks up the subscription by request URL. Header missing/malformed returns 400; unknown subscription or mismatched signature returns 401.
 - **`for-nest` webhooks import fails?** Import `DecafWebhookModule` from `@decaf-ts/for-nest/webhooks`; the package root does not re-export it.
 - **Custom adapter has no `getClient`?** `Adapter` declares `protected abstract getClient(): CONN`; implement it and `toRequest(...)`/`request(...)` on your `HttpAdapter` subclass. The base handles CRUD/bulk/URL building.
-- **Why is `Model.hooks` / `Context.prototype.toResponse` undefined after importing `/server`?** `@decaf-ts/for-http/server` no longer patches classes on import. Call `installForHttp()` (or `installForNest()`/`installForExpress()`, which call it), or use the free `modelHooks(...)` / `toResponse(...)` / `contextToResponse(...)` functions. If you only need request logging or RAM context mapping, call `registerHttpLogParams()` / `registerRamTransformer()` directly.
+- **Why is `Model.hooks` / `Context.prototype.toResponse` undefined?** `Context.prototype.toResponse` is assigned when `@decaf-ts/for-http/server` is imported and `Model.hooks` is assigned when `@decaf-ts/for-http/hooks` is imported; both run at import time with no separate setup step. Use `context.toResponse(res)`, `Model.hooks(User, allowWildcard)`, `Adapter.transformerFor(adapter)`, and `Adapter.flavoursToTransform()`. Importing `@decaf-ts/for-nest` or `@decaf-ts/for-express` loads `@decaf-ts/for-http/server` and applies the shared statics automatically.
 
 ## Coding Principles
 

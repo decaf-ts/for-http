@@ -2,7 +2,7 @@ import { it } from "@decaf-ts/for-testing";
 import { AxiosHttpAdapter } from "../../src/axios";
 import { HttpAdapter, HttpConfig, RestRepository } from "../../src";
 import { Axios } from "axios";
-import { pk, tableName } from "@decaf-ts/core";
+import { pk } from "@decaf-ts/core";
 import {
   model,
   Model,
@@ -39,7 +39,7 @@ describe("RestRepository - Aggregation Methods URL Construction", () => {
   let adapter: HttpAdapter<any, any, any>;
   let repo: RestRepository<AggregationTestModel, any>;
   let requestMock: any;
-  const table = toKebabCase(tableName(AggregationTestModel));
+  const table = toKebabCase(Model.tableName(AggregationTestModel));
 
   beforeAll(() => {
     adapter = new AxiosHttpAdapter(cfg);

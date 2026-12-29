@@ -2,12 +2,21 @@ import { HookKey } from "./constants";
 import { apply, Metadata, metadata } from "@decaf-ts/decoration";
 import { OperationKeys } from "@decaf-ts/db-decorators";
 import { keyToTopic } from "./utils";
-import { installForHttp } from "../extensions";
 
+/**
+ * @description Metadata describing a webhook hook subscription.
+ * @summary Metadata describing a webhook hook subscription.
+ */
 export type HookMetadata = {
   topics: string[];
 };
 
+/**
+ * @description Declares a webhook hook handler for a route or service.
+ * @summary Declares a webhook hook handler for a route or service.
+ * @param {any} ops - The ops input.
+ * @returns {any} The resulting value.
+ */
 export function hook(
   ops: OperationKeys[] = [
     OperationKeys.CREATE,
@@ -16,7 +25,6 @@ export function hook(
   ]
 ) {
   return function hook(target: any) {
-    installForHttp();
     const meta: HookMetadata = {
       topics: ops.map((o) => `${target.name.toLowerCase()}.${keyToTopic(o)}`),
     };

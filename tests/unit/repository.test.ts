@@ -9,7 +9,6 @@ import {
   PreparedStatement,
   pk,
   Repository,
-  tableName,
   updatedAt,
 } from "@decaf-ts/core";
 import {
@@ -52,7 +51,7 @@ class OtherTestModel extends Model {
   }
 }
 
-const table = toKebabCase(tableName(OtherTestModel));
+const table = toKebabCase(Model.tableName(OtherTestModel));
 
 let adapter: HttpAdapter<any, any, any>;
 let repo: RestRepository<OtherTestModel, any, HttpAdapter<any, any, any>>;

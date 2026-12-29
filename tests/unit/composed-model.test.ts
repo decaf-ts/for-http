@@ -3,14 +3,7 @@ import { it } from "@decaf-ts/for-testing";
 import { AxiosHttpAdapter } from "../../src/axios";
 import { HttpAdapter, HttpConfig } from "../../src";
 import { Axios } from "axios";
-import {
-  Context,
-  createdAt,
-  pk,
-  Repository,
-  tableName,
-  updatedAt,
-} from "@decaf-ts/core";
+import { Context, createdAt, pk, Repository, updatedAt } from "@decaf-ts/core";
 import {
   model,
   ModelArg,
@@ -79,7 +72,7 @@ describe("RestRepository", function () {
     address: "blah",
   });
 
-  const table = toKebabCase(tableName(ComposedTestModel));
+  const table = toKebabCase(Model.tableName(ComposedTestModel));
 
   let created: ComposedTestModel;
   let updated: ComposedTestModel;

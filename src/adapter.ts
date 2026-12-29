@@ -18,7 +18,6 @@ import {
   Statement,
   UnsupportedError,
   Observer,
-  tableName as modelTableName,
 } from "@decaf-ts/core";
 import {
   BaseError,
@@ -51,6 +50,15 @@ import { HttpDispatcher } from "./HttpDispatcher";
 import { DecafHeaders } from "./constants";
 import { ObserverFilter } from "@decaf-ts/core";
 
+/**
+ * @description Returns the HTTP method suffix used for adapted repository calls.
+ * @summary Returns the HTTP method suffix used for adapted repository calls.
+ * @param {any} obj - The obj input.
+ * @param {any} before - The before input.
+ * @param {any} suffix - The suffix input.
+ * @param {any} beforeName - The beforeName input.
+ * @returns {any} The resulting value.
+ */
 export function suffixMethod(
   obj: any,
   before: (...args: any[]) => any,
@@ -313,7 +321,7 @@ export abstract class HttpAdapter<
   }
 
   protected toTableName<M extends Model>(t: string | Constructor<M>) {
-    return typeof t === "string" ? t : toKebabCase(modelTableName(t));
+    return typeof t === "string" ? t : toKebabCase(Model.tableName(t));
   }
 
   protected toHeaders(ctx: C) {

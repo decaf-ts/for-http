@@ -1,5 +1,4 @@
 import { Model } from "@decaf-ts/decorator-validation";
-import { tableName } from "@decaf-ts/core";
 import { Constructor } from "@decaf-ts/decoration";
 import { HttpAdapter } from "./adapter";
 import { RestRepository } from "./RestRepository";
@@ -77,6 +76,6 @@ export class RestService<
   }
 
   override toString(): string {
-    return `${tableName(this.class)} REST service`;
+    return `${Model.tableName(this.class)} REST service`;
   }
 }

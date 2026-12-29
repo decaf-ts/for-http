@@ -9,12 +9,7 @@ import {
 } from "@decaf-ts/db-decorators";
 import { Model, ModelArg, model } from "@decaf-ts/decorator-validation";
 import { Constructor, prop } from "@decaf-ts/decoration";
-import {
-  ContextualArgs,
-  Context,
-  installCore,
-  uninstallCore,
-} from "@decaf-ts/core";
+import { ContextualArgs, Context } from "@decaf-ts/core";
 
 class TestHttpAdapter extends HttpAdapter<HttpConfig, any, any, any> {
   private readonly observerEntries: { observer: any; filter?: any }[] = [];
@@ -176,14 +171,6 @@ class Dummy extends Model {
 }
 
 describe("RestService integration", () => {
-  beforeAll(() => {
-    installCore();
-  });
-
-  afterAll(() => {
-    uninstallCore();
-  });
-
   const config: HttpConfig = { protocol: "http", host: "localhost" };
   const buildAdapter = () =>
     new TestHttpAdapter(config, `svc-${Math.random()}`);
