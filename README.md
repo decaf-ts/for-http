@@ -28,7 +28,7 @@ HTTP integration layer for decaf-ts: a generic `HttpAdapter` with an Axios imple
 
 Documentation available [here](https://decaf-ts.github.io/for-http/)
 
-Minimal size: 73 KB kb gzipped
+Minimal size: 9.6 KB kb gzipped
 
 
 # decaf-ts/for-http — Detailed Description
