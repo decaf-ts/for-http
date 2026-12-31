@@ -28,7 +28,7 @@ HTTP integration layer for decaf-ts: a generic `HttpAdapter` with an Axios imple
 
 Documentation available [here](https://decaf-ts.github.io/for-http/)
 
-Minimal size: 9.6 KB kb gzipped
+Minimal size: 73 KB kb gzipped
 
 
 # decaf-ts/for-http — Detailed Description
@@ -1053,6 +1053,40 @@ const UsersController = ModelControllerFactory.create(User, undefined, {
 - `allowGroupingQueries` (default `true`) — boolean or per-query flags (`count`, `avg`, `max`, `min`, `sum`, `distinct`, `group`).
 - `allowBulkStatement` (default `true`) — boolean or per-operation flags (`create`, `read`, `update`, `delete`).
 - `auth` — `{ public?, roles?, namespaces?, skipModelRoles?, skipModelNamespaces? }`.
+
+### Route gates and feature flags
+
+`@decaf-ts/for-http/server` owns the inert, framework-neutral route-gate
+vocabulary used by feature flags:
+
+- `RouteGateMetadata` — `{ keys, match: "any" | "all", phase: "bootstrap" | "request", hideAs: 403 | 404, operations?, source }`;
+- helpers `appendRouteGate`, `dedupeRouteGates`, `routeGatesFor`,
+  `evaluateBootstrapRouteGates`, `evaluateRequestRouteGates`;
+- `routeGateExtension` / `applyRouteGateExtension` on the
+  `GATE_EXTENSION_KEY` (`"route-gate-extension"`) Decoration extension point.
+
+These carry metadata only — no framework logic and no route-builder change.
+`@featureFlag` and `@featureRoute` (from `@decaf-ts/integrations/feature-flags`)
+write the gates; `@featureFlag` remains the sole explicit rule carrier. The
+Nest and Express adapters attach enforcement and supply the evaluator, and the
+feature-flag integration helpers install a default evaluator:
+
+```ts
+import "@decaf-ts/for-http/server";
+import {
+  FeatureFlagModule,
+} from "@decaf-ts/integrations/feature-flags/nest";
+// or:
+import {
+  installFeatureFlagExpressRouteGateEvaluator,
+} from "@decaf-ts/integrations/feature-flags/express";
+```
+
+Missing or uninitialized keys, unavailable evaluators, and throwing evaluations
+deny by default (404, or 403 when `hideAs: 403`); bootstrap-phase gates keep
+bootstrap semantics. Auth/namespaces remain independent of feature flags: stack
+`@auth`/`@uiguard`, `@namespace(...)`, and `@featureFlag(...)`; `@featureAuth`
+is a deprecated metadata-only alias (not auth, no combiner).
 
 ## SSE event consumption
 
